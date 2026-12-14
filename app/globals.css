@@ -3,6 +3,8 @@
 @tailwind utilities;
 
 body {
-  background-color: #090d16;
+  background-color: #090507;
+  background-image: radial-gradient(circle at 50% 0%, rgba(185, 28, 28, 0.22), transparent 55%),
+                    radial-gradient(circle at 85% 30%, rgba(127, 29, 29, 0.14), transparent 50%);
   color: #f8fafc;
 }
