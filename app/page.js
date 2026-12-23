@@ -1,9 +1,10 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import {
   Trophy, Users, Gavel, Calendar, Award, Shield, UserPlus,
-  CheckCircle, Lock, Home, MessageSquare, Copy, ExternalLink, Flame
+  CheckCircle, Lock, Home, MessageSquare, Copy, ExternalLink, Flame,
+  Volume2, VolumeX, Timer, Download
 } from 'lucide-react';
 
 export default function ButchersLigaApp() {
@@ -11,11 +12,11 @@ export default function ButchersLigaApp() {
   const [settings, setSettings] = useState({
     tournament_name: 'BUTCHERS LIGA',
     match_format: 5,
+    max_subs: 2,
     max_squad_size: 8,
     admin_pin: '1234',
     registration_open: true,
-    whatsapp_link: 'https://chat.whatsapp.com/',
-    estd_year: 'ESTD. 2018'
+    whatsapp_link: 'https://chat.whatsapp.com/'
   });
   const [teams, setTeams] = useState([]);
   const [players, setPlayers] = useState([]);
@@ -28,20 +29,55 @@ export default function ButchersLigaApp() {
   const [matches, setMatches] = useState([]);
   const [subGames, setSubGames] = useState([]);
 
+  // Audio & Timer States
+  const [soundOn, setSoundOn] = useState(true);
+  const [timeLeft, setTimeLeft] = useState(15);
+  const timerRef = useRef(null);
+
   // Auth states
-  const [role, setRole] = useState('public'); // 'public', 'admin', 'captain'
+  const [role, setRole] = useState('public');
   const [myTeamId, setMyTeamId] = useState('');
   const [pinInput, setPinInput] = useState('');
   const [selectedLoginType, setSelectedLoginType] = useState('admin');
   const [selectedCaptainTeam, setSelectedCaptainTeam] = useState('');
 
   // Forms
-  const [regForm, setRegForm] = useState({ full_name: '', pes_username: '', whatsapp_number: '', position: 'CF' });
+  const [regForm, setRegForm] = useState({ full_name: '', pes_username: '', whatsapp_number: '', position: 'CF', photo_url: '' });
   const [regSuccess, setRegSuccess] = useState(false);
-  const [teamForm, setTeamForm] = useState({ name: '', captain_name: '', captain_pin: '', total_purse: 10000 });
+  const [teamForm, setTeamForm] = useState({ name: '', captain_name: '', captain_pin: '', total_purse: 10000, logo_url: '' });
   const [matchForm, setMatchForm] = useState({ match_number: 1, round_name: 'Group Stage', home_team_id: '', away_team_id: '' });
   const [waType, setWaType] = useState('standings');
   const [copiedWa, setCopiedWa] = useState(false);
+
+  // Synthesized Esports Sound Effects (No external MP3 needed)
+  const playSound = (type) => {
+    if (!soundOn || typeof window === 'undefined') return;
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      if (type === 'bid') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.15);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.15);
+      } else if (type === 'sold') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(300, ctx.currentTime);
+        osc.frequency.setValueAtTime(450, ctx.currentTime + 0.1);
+        osc.frequency.setValueAtTime(600, ctx.currentTime + 0.2);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.45);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.45);
+      }
+    } catch (e) {}
+  };
 
   const fetchAllData = async () => {
     const [setRes, teamRes, playRes, aucRes, matRes, subRes] = await Promise.all([
@@ -68,6 +104,20 @@ export default function ButchersLigaApp() {
     return () => { supabase.removeChannel(channel); };
   }, []);
 
+  // Reset 15s countdown timer on every new bid or active auction player
+  useEffect(() => {
+    if (auction.is_active) {
+      setTimeLeft(15);
+      if (timerRef.current) clearInterval(timerRef.current);
+      timerRef.current = setInterval(() => {
+        setTimeLeft(prev => (prev > 0 ? prev - 1 : 0));
+      }, 1000);
+    } else {
+      if (timerRef.current) clearInterval(timerRef.current);
+    }
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [auction.is_active, auction.current_bid, auction.current_player_id]);
+
   // Auth Handler
   const handleLogin = (e) => {
     e.preventDefault();
@@ -76,9 +126,7 @@ export default function ButchersLigaApp() {
         setRole('admin');
         setPinInput('');
         setActiveTab('admin');
-      } else {
-        alert('Wrong Admin PIN!');
-      }
+      } else alert('Wrong Admin PIN!');
     } else {
       const team = teams.find(t => t.id === selectedCaptainTeam);
       if (team && pinInput === team.captain_pin) {
@@ -86,9 +134,7 @@ export default function ButchersLigaApp() {
         setMyTeamId(team.id);
         setPinInput('');
         setActiveTab('auction');
-      } else {
-        alert('Wrong Captain PIN!');
-      }
+      } else alert('Wrong Captain PIN!');
     }
   };
 
@@ -97,7 +143,7 @@ export default function ButchersLigaApp() {
     e.preventDefault();
     if (!regForm.full_name || !regForm.pes_username) return;
     await supabase.from('players').insert([{ ...regForm, base_price: 200, status: 'registered' }]);
-    setRegForm({ full_name: '', pes_username: '', whatsapp_number: '', position: 'CF' });
+    setRegForm({ full_name: '', pes_username: '', whatsapp_number: '', position: 'CF', photo_url: '' });
     setRegSuccess(true);
     setTimeout(() => setRegSuccess(false), 4000);
   };
@@ -111,7 +157,8 @@ export default function ButchersLigaApp() {
       captain_name: teamForm.captain_name,
       captain_pin: teamForm.captain_pin,
       total_purse: Number(teamForm.total_purse),
-      remaining_purse: Number(teamForm.total_purse)
+      remaining_purse: Number(teamForm.total_purse),
+      logo_url: teamForm.logo_url || null
     }]).select().single();
 
     if (newTeam) {
@@ -125,7 +172,7 @@ export default function ButchersLigaApp() {
         team_id: newTeam.id
       }]);
     }
-    setTeamForm({ name: '', captain_name: '', captain_pin: '', total_purse: 10000 });
+    setTeamForm({ name: '', captain_name: '', captain_pin: '', total_purse: 10000, logo_url: '' });
   };
 
   // Auction Controls
@@ -137,6 +184,7 @@ export default function ButchersLigaApp() {
       current_bid: player.base_price || 200,
       highest_bidder_team_id: null
     }).eq('id', 1);
+    playSound('bid');
   };
 
   const placeBid = async (teamId) => {
@@ -166,6 +214,7 @@ export default function ButchersLigaApp() {
       team_id: teamId,
       bid_amount: nextBid
     }]);
+    playSound('bid');
   };
 
   const markPlayerSold = async () => {
@@ -190,6 +239,7 @@ export default function ButchersLigaApp() {
       current_bid: 0,
       highest_bidder_team_id: null
     }).eq('id', 1);
+    playSound('sold');
   };
 
   const markPlayerUnsold = async () => {
@@ -203,7 +253,7 @@ export default function ButchersLigaApp() {
     }).eq('id', 1);
   };
 
-  // Match & Lineups
+  // Match & Custom Lineups (Uses settings.match_format)
   const handleCreateMatch = async (e) => {
     e.preventDefault();
     if (!matchForm.home_team_id || !matchForm.away_team_id || matchForm.home_team_id === matchForm.away_team_id) return;
@@ -216,7 +266,8 @@ export default function ButchersLigaApp() {
     }]).select().single();
 
     if (newMatch) {
-      const boards = Array.from({ length: settings.match_format }, (_, i) => ({
+      const count = Math.max(1, Number(settings.match_format) || 5);
+      const boards = Array.from({ length: count }, (_, i) => ({
         match_id: newMatch.id,
         board_number: i + 1,
         home_goals: 0,
@@ -295,7 +346,45 @@ export default function ButchersLigaApp() {
   const topScorers = [...playerStats].filter(p => p.goals > 0).sort((a, b) => b.goals - a.goals || b.wins - a.wins);
   const mvpList = [...playerStats].filter(p => p.mvpScore > 0).sort((a, b) => b.mvpScore - a.mvpScore || b.goals - a.goals);
 
-  // WhatsApp Preview Text Generator
+  // Downloadable Poster Canvas for WhatsApp
+  const downloadPosterImage = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    canvas.height = 600;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#090507';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(20, 20, 860, 560);
+
+    ctx.fillStyle = '#ef4444';
+    ctx.font = 'bold 42px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(settings.tournament_name, 450, 90);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(waType === 'standings' ? 'POINTS TABLE' : waType === 'results' ? 'RECENT RESULTS' : 'TOP SCORERS', 450, 135);
+
+    ctx.textAlign = 'left';
+    ctx.font = '20px monospace';
+    let y = 200;
+    const lines = generateWhatsAppText().split('\n').slice(2).filter(Boolean);
+    lines.slice(0, 10).forEach(line => {
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillText(line.replace(/\*/g, ''), 60, y);
+      y += 38;
+    });
+
+    const link = document.createElement('a');
+    link.download = `butchers-liga-${waType}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  };
+
   const generateWhatsAppText = () => {
     if (waType === 'standings') {
       let text = `🏆 *${settings.tournament_name} - POINTS TABLE* 🏆\n\n`;
@@ -327,7 +416,7 @@ export default function ButchersLigaApp() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-6">
-      {/* Top Crimson Brand Header */}
+      {/* Header */}
       <header className="flex flex-col md:flex-row justify-between items-center bg-[#12090c]/95 border border-red-900/50 rounded-2xl p-5 mb-5 shadow-[0_0_35px_rgba(220,38,38,0.12)] gap-4">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-red-600 to-red-950 border border-red-500/40 flex items-center justify-center shadow-lg shadow-red-600/20">
@@ -335,49 +424,34 @@ export default function ButchersLigaApp() {
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-1">
-              <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-red-600 text-white rounded">
-                ESTD. 2018
-              </span>
-              <span className="px-2 py-0.5 text-[10px] font-bold uppercase bg-amber-500/15 text-amber-400 border border-amber-500/30 rounded">
-                ⚡ LIVE HUB
-              </span>
-              {role !== 'public' && (
-                <span className="text-xs font-semibold text-zinc-300">
-                  • {role === 'admin' ? '🛡️ Admin Mode' : `👑 Captain: ${teams.find(t => t.id === myTeamId)?.name}`}
-                </span>
-              )}
+              <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-red-600 text-white rounded">ESTD. 2018</span>
+              <span className="px-2 py-0.5 text-[10px] font-bold uppercase bg-amber-500/15 text-amber-400 border border-amber-500/30 rounded">⚡ {settings.match_format}v{settings.match_format} • {settings.max_subs || 0} SUBS</span>
             </div>
             <h1 className="text-2xl md:text-3xl font-black tracking-tight uppercase">
-              <span className="text-white">BUTCHERS </span>
-              <span className="text-red-500">LIGA</span>
+              <span className="text-white">BUTCHERS </span><span className="text-red-500">LIGA</span>
             </h1>
           </div>
         </div>
 
-        {/* Right Header Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           <button
-            onClick={() => {
-              navigator.clipboard.writeText(window.location.href);
-              alert('Live Hub Link Copied!');
-            }}
+            onClick={() => setSoundOn(!soundOn)}
+            className={`flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl border transition ${soundOn ? 'bg-emerald-950/60 text-emerald-400 border-emerald-700/50' : 'bg-zinc-900 text-zinc-400 border-zinc-700'}`}
+          >
+            {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />} {soundOn ? 'Sound: ON' : 'Sound: OFF'}
+          </button>
+          <button
+            onClick={() => { navigator.clipboard.writeText(window.location.href); alert('Live Hub Link Copied!'); }}
             className="flex items-center gap-1.5 bg-[#1b0d11] hover:bg-red-950/60 text-red-400 border border-red-900/60 text-xs font-bold px-3.5 py-2 rounded-xl transition"
           >
             <ExternalLink className="w-3.5 h-3.5" /> Live Link
           </button>
-
           {role !== 'public' ? (
-            <button
-              onClick={() => { setRole('public'); setMyTeamId(''); setActiveTab('home'); }}
-              className="bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 text-xs font-bold px-3.5 py-2 rounded-xl transition"
-            >
-              Switch Role (Logout)
+            <button onClick={() => { setRole('public'); setMyTeamId(''); setActiveTab('home'); }} className="bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 text-xs font-bold px-3.5 py-2 rounded-xl">
+              Logout ({role})
             </button>
           ) : (
-            <button
-              onClick={() => setActiveTab('login')}
-              className="flex items-center gap-1.5 bg-[#1b0d11] hover:bg-red-950/60 text-zinc-200 border border-red-900/60 text-xs font-bold px-3.5 py-2 rounded-xl transition"
-            >
+            <button onClick={() => setActiveTab('login')} className="flex items-center gap-1.5 bg-[#1b0d11] hover:bg-red-950/60 text-zinc-200 border border-red-900/60 text-xs font-bold px-3.5 py-2 rounded-xl">
               <Lock className="w-3.5 h-3.5 text-red-500" /> Switch Role
             </button>
           )}
@@ -393,6 +467,7 @@ export default function ButchersLigaApp() {
           { id: 'squads', label: 'SQUADS', icon: Users },
           { id: 'fixtures', label: 'FIXTURES', icon: Calendar },
           { id: 'standings', label: 'TABLE', icon: Shield },
+          { id: 'knockouts', label: 'KNOCKOUTS', icon: Trophy },
           { id: 'stats', label: 'SCORERS & MVP', icon: Award },
           { id: 'wapreview', label: 'WA PREVIEW', icon: MessageSquare },
           ...(role === 'admin' ? [{ id: 'admin', label: 'ADMIN', icon: Lock }] : [])
@@ -403,11 +478,7 @@ export default function ButchersLigaApp() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold tracking-wide transition ${
-                isActive
-                  ? 'bg-red-600 text-white shadow-lg shadow-red-600/30'
-                  : 'text-zinc-400 hover:text-white hover:bg-red-950/40'
-              }`}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-extrabold tracking-wide transition ${isActive ? 'bg-red-600 text-white shadow-lg shadow-red-600/30' : 'text-zinc-400 hover:text-white hover:bg-red-950/40'}`}
             >
               <Icon className="w-3.5 h-3.5" /> {tab.label}
             </button>
@@ -415,7 +486,7 @@ export default function ButchersLigaApp() {
         })}
       </nav>
 
-      {/* TAB 0: HOME HUB (Matches Screenshot Interface) */}
+      {/* HOME TAB */}
       {activeTab === 'home' && (
         <div className="space-y-6">
           <div className="bg-gradient-to-br from-[#190a0e] via-[#12080b] to-[#1f0a0f] border border-red-900/50 rounded-2xl p-6 md:p-8 shadow-[0_0_40px_rgba(185,28,28,0.15)]">
@@ -425,61 +496,46 @@ export default function ButchersLigaApp() {
               </div>
               <div className="flex-1">
                 <span className="inline-block px-3 py-1 rounded-full bg-red-950/80 border border-red-800/60 text-red-400 text-[11px] font-extrabold uppercase tracking-wider mb-3">
-                  ESTD. 2018 - OFFICIAL COMMUNITY HUB
+                  FORMAT: {settings.match_format}v{settings.match_format} ({settings.max_subs || 0} SUBS ALLOWED)
                 </span>
-                <h2 className="text-2xl md:text-4xl font-black text-white tracking-tight mb-3">
-                  WELCOME TO BUTCHERS LIGA
-                </h2>
+                <h2 className="text-2xl md:text-4xl font-black text-white tracking-tight mb-3">WELCOME TO {settings.tournament_name}</h2>
                 <p className="text-sm text-zinc-300 leading-relaxed max-w-3xl mb-6">
-                  Butchers Liga (ESTD. 2018) is a competitive eFootball community built on passion, fair play, and thrilling auction-based tournaments. Every season brings top captains, intense live player bidding, {settings.match_format}v{settings.match_format} clan battles, and high-stakes knockouts to crown the ultimate Butchers Champion!
+                  Official community hub for live auction bidding, custom {settings.match_format}v{settings.match_format} clan battles, automatic standings, and knockout brackets.
                 </p>
                 <div className="flex flex-wrap gap-3">
-                  <button
-                    onClick={() => setActiveTab('fixtures')}
-                    className="flex items-center gap-2 bg-[#1e1014] hover:bg-red-950/60 text-white border border-red-900/60 px-5 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider transition"
-                  >
+                  <button onClick={() => setActiveTab('fixtures')} className="flex items-center gap-2 bg-[#1e1014] hover:bg-red-950/60 text-white border border-red-900/60 px-5 py-2.5 rounded-xl text-xs font-extrabold uppercase">
                     <Calendar className="w-4 h-4 text-red-500" /> VIEW FIXTURES
                   </button>
-                  <button
-                    onClick={() => setActiveTab('auction')}
-                    className="flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white px-5 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider shadow-lg shadow-red-600/25 transition"
-                  >
-                    <Gavel className="w-4 h-4" /> ENTER LIVE AUCTION
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('register')}
-                    className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider shadow-lg shadow-emerald-600/20 transition"
-                  >
-                    <UserPlus className="w-4 h-4" /> PLAYER REGISTRATION
+                  <button onClick={() => setActiveTab('auction')} className="flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white px-5 py-2.5 rounded-xl text-xs font-extrabold uppercase shadow-lg shadow-red-600/25">
+                    <Gavel className="w-4 h-4" /> LIVE AUCTION
                   </button>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* 4 Live Counter Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-[#12090c] border border-red-950/80 rounded-2xl p-5">
-              <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-2">REGISTERED PLAYERS</p>
+              <p className="text-[11px] font-bold text-zinc-400 uppercase mb-2">REGISTERED PLAYERS</p>
               <p className="text-3xl font-black text-amber-400">{players.length}</p>
             </div>
             <div className="bg-[#12090c] border border-red-950/80 rounded-2xl p-5">
-              <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-2">PARTICIPATING TEAMS</p>
+              <p className="text-[11px] font-bold text-zinc-400 uppercase mb-2">TEAMS</p>
               <p className="text-3xl font-black text-red-500">{teams.length}</p>
             </div>
             <div className="bg-[#12090c] border border-red-950/80 rounded-2xl p-5">
-              <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-2">SQUAD PLAYERS SIGNED</p>
+              <p className="text-[11px] font-bold text-zinc-400 uppercase mb-2">SQUAD SIGNED</p>
               <p className="text-3xl font-black text-emerald-400">{signedPlayersCount}</p>
             </div>
             <div className="bg-[#12090c] border border-red-950/80 rounded-2xl p-5">
-              <p className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider mb-2">MATCHES PLAYED</p>
+              <p className="text-[11px] font-bold text-zinc-400 uppercase mb-2">MATCHES PLAYED</p>
               <p className="text-3xl font-black text-white">{completedMatchesCount}</p>
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 1: LIVE AUCTION */}
+      {/* LIVE AUCTION TAB (With 15s Timer + Sound + Player Photos) */}
       {activeTab === 'auction' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-[#12090c] border border-red-900/50 rounded-2xl p-6">
@@ -487,11 +543,18 @@ export default function ButchersLigaApp() {
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-red-600/20 text-red-400 border border-red-500/40">
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" /> LIVE AUCTION ROOM
               </span>
-              <span className="text-xs text-zinc-400">Available Pool: {players.filter(p => p.status === 'registered').length} Players</span>
+              {auction.is_active && (
+                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl font-black text-sm border ${timeLeft <= 5 ? 'bg-red-600 text-white border-red-400 animate-pulse' : 'bg-[#0b0507] text-amber-400 border-amber-500/40'}`}>
+                  <Timer className="w-4 h-4" /> {timeLeft}s
+                </span>
+              )}
             </div>
 
             {auction.is_active && currentAuctionPlayer ? (
               <div className="bg-[#0b0507] border border-red-900/60 rounded-2xl p-6 text-center">
+                {currentAuctionPlayer.photo_url && (
+                  <img src={currentAuctionPlayer.photo_url} alt={currentAuctionPlayer.full_name} className="w-24 h-24 rounded-full object-cover mx-auto mb-3 border-2 border-red-500 shadow-lg shadow-red-600/20" />
+                )}
                 <span className="inline-block px-3 py-1 bg-red-600/20 text-red-400 border border-red-500/30 rounded-lg text-xs font-extrabold mb-2">
                   POSITION: {currentAuctionPlayer.position}
                 </span>
@@ -505,9 +568,7 @@ export default function ButchersLigaApp() {
                   </div>
                   <div className="bg-[#140a0d] border border-red-950 p-4 rounded-xl">
                     <p className="text-xs text-zinc-400 uppercase">Highest Bidder</p>
-                    <p className="text-lg font-bold text-amber-400 truncate mt-1">
-                      {highestBidderTeam ? highestBidderTeam.name : 'No Bids Yet'}
-                    </p>
+                    <p className="text-lg font-bold text-amber-400 truncate mt-1">{highestBidderTeam ? highestBidderTeam.name : 'No Bids Yet'}</p>
                   </div>
                 </div>
 
@@ -515,7 +576,7 @@ export default function ButchersLigaApp() {
                   <button
                     onClick={() => placeBid(myTeamId)}
                     disabled={auction.highest_bidder_team_id === myTeamId}
-                    className="w-full max-w-md py-4 rounded-xl font-black text-lg bg-red-600 hover:bg-red-500 disabled:bg-zinc-900 disabled:text-zinc-500 text-white transition shadow-lg shadow-red-600/25"
+                    className="w-full max-w-md py-4 rounded-xl font-black text-lg bg-red-600 hover:bg-red-500 disabled:bg-zinc-900 disabled:text-zinc-500 text-white shadow-lg shadow-red-600/25"
                   >
                     {auction.highest_bidder_team_id === myTeamId
                       ? 'YOU HOLD HIGHEST BID'
@@ -525,25 +586,16 @@ export default function ButchersLigaApp() {
 
                 {role === 'admin' && (
                   <div className="mt-6 pt-6 border-t border-red-950">
-                    <p className="text-xs text-zinc-400 mb-3">Admin Quick Bid (On Behalf of Team):</p>
                     <div className="flex flex-wrap justify-center gap-2 mb-4">
                       {teams.map(t => (
-                        <button
-                          key={t.id}
-                          onClick={() => placeBid(t.id)}
-                          className="px-3 py-1.5 bg-[#1a0d11] hover:bg-red-950 rounded-lg text-xs font-bold border border-red-900/60"
-                        >
+                        <button key={t.id} onClick={() => placeBid(t.id)} className="px-3 py-1.5 bg-[#1a0d11] hover:bg-red-950 rounded-lg text-xs font-bold border border-red-900/60">
                           + Bid {t.name}
                         </button>
                       ))}
                     </div>
                     <div className="flex justify-center gap-3">
-                      <button onClick={markPlayerSold} className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold text-sm">
-                        ✅ SOLD!
-                      </button>
-                      <button onClick={markPlayerUnsold} className="px-6 py-2.5 bg-red-700 hover:bg-red-600 rounded-xl font-bold text-sm">
-                        ❌ UNSOLD
-                      </button>
+                      <button onClick={markPlayerSold} className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold text-sm">✅ SOLD!</button>
+                      <button onClick={markPlayerUnsold} className="px-6 py-2.5 bg-red-700 hover:bg-red-600 rounded-xl font-bold text-sm">❌ UNSOLD</button>
                     </div>
                   </div>
                 )}
@@ -557,17 +609,15 @@ export default function ButchersLigaApp() {
 
             {role === 'admin' && (
               <div className="mt-6">
-                <h3 className="text-sm font-bold text-zinc-300 mb-3">Call Next Player to Auction:</h3>
+                <h3 className="text-sm font-bold text-zinc-300 mb-3">Call Next Player:</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
                   {players.filter(p => p.status === 'registered' || p.status === 'unsold').map(p => (
                     <div key={p.id} className="flex justify-between items-center bg-[#0b0507] border border-red-950 p-3 rounded-xl">
                       <div>
                         <p className="text-sm font-bold">{p.full_name} <span className="text-xs text-red-400">({p.position})</span></p>
-                        <p className="text-xs text-zinc-500">{p.pes_username} {p.status === 'unsold' && '• [Unsold]'}</p>
+                        <p className="text-xs text-zinc-500">{p.pes_username}</p>
                       </div>
-                      <button onClick={() => callPlayerToAuction(p)} className="px-3 py-1.5 bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white rounded-lg text-xs font-bold transition">
-                        Call
-                      </button>
+                      <button onClick={() => callPlayerToAuction(p)} className="px-3 py-1.5 bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white rounded-lg text-xs font-bold">Call</button>
                     </div>
                   ))}
                 </div>
@@ -576,103 +626,89 @@ export default function ButchersLigaApp() {
           </div>
 
           <div className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5">
-            <h3 className="text-base font-bold mb-4 flex items-center gap-2">
-              <Shield className="w-4 h-4 text-red-500" /> Team Purse & Squad Slots
-            </h3>
+            <h3 className="text-base font-bold mb-4 flex items-center gap-2"><Shield className="w-4 h-4 text-red-500" /> Team Purses</h3>
             <div className="space-y-3">
               {teams.map(team => {
                 const count = players.filter(p => p.team_id === team.id).length;
                 return (
-                  <div key={team.id} className="bg-[#0b0507] border border-red-950 p-3.5 rounded-xl">
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="font-bold text-sm">{team.name}</span>
-                      <span className="text-xs font-mono bg-red-600/15 text-red-400 px-2 py-0.5 rounded border border-red-500/20">
-                        {team.remaining_purse} coins
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-xs text-zinc-400">
-                      <span>Capt: {team.captain_name}</span>
-                      <span>Squad: {count}/{settings.max_squad_size}</span>
+                  <div key={team.id} className="bg-[#0b0507] border border-red-950 p-3.5 rounded-xl flex items-center gap-3">
+                    {team.logo_url ? (
+                      <img src={team.logo_url} alt={team.name} className="w-10 h-10 rounded-lg object-cover border border-red-900/60" />
+                    ) : (
+                      <div className="w-10 h-10 rounded-lg bg-red-950/60 flex items-center justify-center font-black text-red-400 text-xs">{team.name.slice(0, 2).toUpperCase()}</div>
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex justify-between items-center mb-0.5">
+                        <span className="font-bold text-sm truncate">{team.name}</span>
+                        <span className="text-xs font-mono text-red-400">{team.remaining_purse}</span>
+                      </div>
+                      <div className="flex justify-between text-[11px] text-zinc-400">
+                        <span>{team.captain_name}</span>
+                        <span>Squad: {count}/{settings.max_squad_size}</span>
+                      </div>
                     </div>
                   </div>
                 );
               })}
-              {teams.length === 0 && <p className="text-xs text-zinc-500">No teams added yet. Login as Admin to add teams.</p>}
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 2: PLAYER REGISTRATION */}
+      {/* REGISTER TAB */}
       {activeTab === 'register' && (
         <div className="max-w-lg mx-auto bg-[#12090c] border border-red-900/50 rounded-2xl p-6">
           <h2 className="text-xl font-black mb-1 uppercase">Player Registration</h2>
-          <p className="text-xs text-zinc-400 mb-6">Enter your eFootball details to join the Butchers Liga Live Auction.</p>
-
-          {!settings.registration_open ? (
-            <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-xl text-red-300 text-sm">
-              Player registration is currently closed by Admin.
+          <p className="text-xs text-zinc-400 mb-6">Enter your details & photo link to join the live auction.</p>
+          <form onSubmit={handleRegisterPlayer} className="space-y-4">
+            <input required type="text" placeholder="Full Name *" value={regForm.full_name} onChange={e => setRegForm({ ...regForm, full_name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
+            <input required type="text" placeholder="eFootball / PES Username *" value={regForm.pes_username} onChange={e => setRegForm({ ...regForm, pes_username: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
+            <input type="url" placeholder="Player Photo URL (Optional)" value={regForm.photo_url} onChange={e => setRegForm({ ...regForm, photo_url: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
+            <div className="grid grid-cols-2 gap-3">
+              <select value={regForm.position} onChange={e => setRegForm({ ...regForm, position: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm">
+                <option value="CF">CF / Forward</option>
+                <option value="AMF">AMF / Wing</option>
+                <option value="CMF">CMF / DMF</option>
+                <option value="CB">CB / Fullback</option>
+                <option value="GK">GK</option>
+              </select>
+              <input type="text" placeholder="WhatsApp Number" value={regForm.whatsapp_number} onChange={e => setRegForm({ ...regForm, whatsapp_number: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
             </div>
-          ) : (
-            <form onSubmit={handleRegisterPlayer} className="space-y-4">
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Full Name *</label>
-                <input required type="text" placeholder="e.g. Rahul K" value={regForm.full_name} onChange={e => setRegForm({ ...regForm, full_name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">eFootball / PES In-Game Username *</label>
-                <input required type="text" placeholder="e.g. KING_MESSI_10" value={regForm.pes_username} onChange={e => setRegForm({ ...regForm, pes_username: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Preferred Position</label>
-                  <select value={regForm.position} onChange={e => setRegForm({ ...regForm, position: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm">
-                    <option value="CF">CF / Forward</option>
-                    <option value="AMF">AMF / Wing</option>
-                    <option value="CMF">CMF / DMF</option>
-                    <option value="CB">CB / Fullback</option>
-                    <option value="GK">GK</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-zinc-400 mb-1">WhatsApp Number</label>
-                  <input type="text" placeholder="Optional" value={regForm.whatsapp_number} onChange={e => setRegForm({ ...regForm, whatsapp_number: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
-                </div>
-              </div>
-              <button type="submit" className="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-sm uppercase tracking-wider transition">
-                Submit Registration
-              </button>
-              {regSuccess && (
-                <div className="flex items-center gap-2 text-emerald-400 text-xs bg-emerald-500/10 p-3 rounded-xl border border-emerald-500/30">
-                  <CheckCircle className="w-4 h-4" /> Registration successful! You are in the auction pool.
-                </div>
-              )}
-            </form>
-          )}
+            <button type="submit" className="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-sm uppercase">Submit Registration</button>
+            {regSuccess && <div className="flex items-center gap-2 text-emerald-400 text-xs bg-emerald-500/10 p-3 rounded-xl border border-emerald-500/30"><CheckCircle className="w-4 h-4" /> Registered successfully!</div>}
+          </form>
         </div>
       )}
 
-      {/* TAB 3: SQUADS */}
+      {/* SQUADS TAB (With Logos & Player Avatars) */}
       {activeTab === 'squads' && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {teams.map(team => {
             const squad = players.filter(p => p.team_id === team.id);
             return (
               <div key={team.id} className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5">
-                <div className="flex justify-between items-start mb-4 pb-3 border-b border-red-950">
-                  <div>
-                    <h3 className="text-lg font-black text-white">{team.name}</h3>
-                    <p className="text-xs text-zinc-400">Captain: {team.captain_name}</p>
+                <div className="flex justify-between items-center mb-4 pb-3 border-b border-red-950">
+                  <div className="flex items-center gap-3">
+                    {team.logo_url ? (
+                      <img src={team.logo_url} alt={team.name} className="w-10 h-10 rounded-lg object-cover border border-red-500/40" />
+                    ) : (
+                      <div className="w-10 h-10 rounded-lg bg-red-950/60 flex items-center justify-center font-black text-red-400 text-xs">{team.name.slice(0, 2).toUpperCase()}</div>
+                    )}
+                    <div>
+                      <h3 className="text-base font-black text-white">{team.name}</h3>
+                      <p className="text-xs text-zinc-400">Capt: {team.captain_name}</p>
+                    </div>
                   </div>
-                  <span className="text-xs bg-red-600/20 text-red-400 border border-red-500/30 px-2.5 py-1 rounded-lg font-bold">
-                    {squad.length} / {settings.max_squad_size}
-                  </span>
+                  <span className="text-xs bg-red-600/20 text-red-400 px-2.5 py-1 rounded-lg font-bold">{squad.length}/{settings.max_squad_size}</span>
                 </div>
                 <div className="space-y-2">
                   {squad.map(p => (
                     <div key={p.id} className="flex justify-between items-center text-sm bg-[#0b0507] px-3 py-2 rounded-lg border border-red-950">
-                      <span>{p.full_name} {p.is_captain && '👑'}</span>
-                      <span className="text-xs text-amber-400 font-mono">{p.is_captain ? 'CAPT' : `${p.sold_price}`}</span>
+                      <div className="flex items-center gap-2">
+                        {p.photo_url && <img src={p.photo_url} alt={p.full_name} className="w-6 h-6 rounded-full object-cover" />}
+                        <span>{p.full_name} {p.is_captain && '👑'}</span>
+                      </div>
+                      <span className="text-xs text-amber-400 font-mono">{p.is_captain ? 'CAPT' : p.sold_price}</span>
                     </div>
                   ))}
                 </div>
@@ -682,7 +718,7 @@ export default function ButchersLigaApp() {
         </div>
       )}
 
-      {/* TAB 4: FIXTURES */}
+      {/* FIXTURES TAB */}
       {activeTab === 'fixtures' && (
         <div className="space-y-6">
           {matches.map(match => {
@@ -691,290 +727,209 @@ export default function ButchersLigaApp() {
             const boards = subGames.filter(sg => sg.match_id === match.id);
             const homeSquad = players.filter(p => p.team_id === match.home_team_id);
             const awaySquad = players.filter(p => p.team_id === match.away_team_id);
-
             return (
               <div key={match.id} className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5">
-                <div className="flex flex-wrap justify-between items-center gap-2 mb-4 pb-3 border-b border-red-950">
+                <div className="flex justify-between items-center mb-4 pb-3 border-b border-red-950">
                   <span className="text-xs font-extrabold uppercase text-red-500">Match #{match.match_number} • {match.round_name}</span>
-                  <div className="flex items-center gap-2">
-                    <span className={`text-xs px-2.5 py-1 rounded-full font-bold ${match.status === 'completed' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-600/20 text-red-400'}`}>
-                      {match.status.toUpperCase()}
-                    </span>
-                    {role === 'admin' && (
-                      <select
-                        value={match.status}
-                        onChange={async e => {
-                          await supabase.from('matches').update({ status: e.target.value }).eq('id', match.id);
-                        }}
-                        className="bg-[#0b0507] border border-red-900/60 text-xs rounded-lg px-2 py-1"
-                      >
-                        <option value="lineup_open">Lineup Open</option>
-                        <option value="live">Live</option>
-                        <option value="completed">Completed</option>
-                      </select>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 items-center text-center mb-6">
-                  <div>
-                    <h3 className="text-lg md:text-xl font-black">{homeTeam?.name || 'Home'}</h3>
-                    <p className="text-xs text-zinc-400">Goals: {match.home_total_goals}</p>
-                  </div>
-                  <div className="bg-[#0b0507] border border-red-900/50 py-3 px-4 rounded-2xl">
-                    <p className="text-2xl md:text-3xl font-black text-red-500">
-                      {match.home_boards_won} - {match.away_boards_won}
-                    </p>
-                    <p className="text-[10px] text-zinc-500 uppercase">Boards Won ({settings.match_format}v{settings.match_format})</p>
-                  </div>
-                  <div>
-                    <h3 className="text-lg md:text-xl font-black">{awayTeam?.name || 'Away'}</h3>
-                    <p className="text-xs text-zinc-400">Goals: {match.away_total_goals}</p>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  {boards.map(board => {
-                    const hPlayer = players.find(p => p.id === board.home_player_id);
-                    const aPlayer = players.find(p => p.id === board.away_player_id);
-                    const canEditHome = role === 'admin' || (role === 'captain' && myTeamId === match.home_team_id && match.status !== 'completed');
-                    const canEditAway = role === 'admin' || (role === 'captain' && myTeamId === match.away_team_id && match.status !== 'completed');
-
-                    return (
-                      <div key={board.id} className="grid grid-cols-12 items-center gap-2 bg-[#0b0507] p-3 rounded-xl border border-red-950 text-xs">
-                        <div className="col-span-2 font-bold text-zinc-400">Board {board.board_number}</div>
-                        <div className="col-span-4">
-                          {canEditHome ? (
-                            <select value={board.home_player_id || ''} onChange={e => assignBoardPlayer(board.id, 'home', e.target.value)} className="w-full bg-[#160b0e] border border-red-900/60 rounded-lg px-2 py-1.5">
-                              <option value="">-- Starting --</option>
-                              {homeSquad.map(p => <option key={p.id} value={p.id}>{p.full_name}</option>)}
-                            </select>
-                          ) : (
-                            <span className="font-semibold">{hPlayer ? hPlayer.full_name : 'TBD'}</span>
-                          )}
-                        </div>
-                        <div className="col-span-2 flex items-center justify-center gap-1">
-                          {role === 'admin' ? (
-                            <>
-                              <input type="number" min="0" value={board.home_goals} onChange={e => updateSubGameScore(board, e.target.value, board.away_goals)} className="w-10 text-center bg-[#160b0e] border border-red-900/60 rounded py-1 font-bold" />
-                              <span>-</span>
-                              <input type="number" min="0" value={board.away_goals} onChange={e => updateSubGameScore(board, board.home_goals, e.target.value)} className="w-10 text-center bg-[#160b0e] border border-red-900/60 rounded py-1 font-bold" />
-                            </>
-                          ) : (
-                            <span className="font-black text-sm text-red-500">{board.home_goals} - {board.away_goals}</span>
-                          )}
-                        </div>
-                        <div className="col-span-4 text-right">
-                          {canEditAway ? (
-                            <select value={board.away_player_id || ''} onChange={e => assignBoardPlayer(board.id, 'away', e.target.value)} className="w-full bg-[#160b0e] border border-red-900/60 rounded-lg px-2 py-1.5">
-                              <option value="">-- Starting --</option>
-                              {awaySquad.map(p => <option key={p.id} value={p.id}>{p.full_name}</option>)}
-                            </select>
-                          ) : (
-                            <span className="font-semibold">{aPlayer ? aPlayer.full_name : 'TBD'}</span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {role === 'admin' && (
-                  <div className="mt-4 pt-3 border-t border-red-950 flex items-center justify-end gap-2 text-xs">
-                    <span className="text-zinc-400">Match MVP:</span>
-                    <select
-                      value={match.mvp_player_id || ''}
-                      onChange={async e => {
-                        await supabase.from('matches').update({ mvp_player_id: e.target.value || null }).eq('id', match.id);
-                      }}
-                      className="bg-[#0b0507] border border-red-900/60 rounded-lg px-3 py-1.5"
-                    >
-                      <option value="">-- Select Man of the Match --</option>
-                      {[...homeSquad, ...awaySquad].map(p => (
-                        <option key={p.id} value={p.id}>{p.full_name}</option>
-                      ))}
+                  {role === 'admin' && (
+                    <select value={match.status} onChange={async e => await supabase.from('matches').update({ status: e.target.value }).eq('id', match.id)} className="bg-[#0b0507] border border-red-900/60 text-xs rounded-lg px-2 py-1">
+                      <option value="lineup_open">Lineup Open</option>
+                      <option value="live">Live</option>
+                      <option value="completed">Completed</option>
                     </select>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 items-center text-center mb-6">
+                  <h3 className="text-lg font-black">{homeTeam?.name || 'Home'}</h3>
+                  <div className="bg-[#0b0507] border border-red-900/50 py-3 px-4 rounded-2xl">
+                    <p className="text-2xl font-black text-red-500">{match.home_boards_won} - {match.away_boards_won}</p>
+                    <p className="text-[10px] text-zinc-500 uppercase">{boards.length} Boards</p>
                   </div>
-                )}
+                  <h3 className="text-lg font-black">{awayTeam?.name || 'Away'}</h3>
+                </div>
+                <div className="space-y-2">
+                  {boards.map(board => (
+                    <div key={board.id} className="grid grid-cols-12 items-center gap-2 bg-[#0b0507] p-3 rounded-xl border border-red-950 text-xs">
+                      <div className="col-span-2 font-bold text-zinc-400">Board {board.board_number}</div>
+                      <div className="col-span-4">
+                        {role === 'admin' || (role === 'captain' && myTeamId === match.home_team_id) ? (
+                          <select value={board.home_player_id || ''} onChange={e => assignBoardPlayer(board.id, 'home', e.target.value)} className="w-full bg-[#160b0e] border border-red-900/60 rounded-lg px-2 py-1">
+                            <option value="">-- Starting --</option>
+                            {homeSquad.map(p => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+                          </select>
+                        ) : <span>{players.find(p => p.id === board.home_player_id)?.full_name || 'TBD'}</span>}
+                      </div>
+                      <div className="col-span-2 flex justify-center gap-1">
+                        {role === 'admin' ? (
+                          <>
+                            <input type="number" min="0" value={board.home_goals} onChange={e => updateSubGameScore(board, e.target.value, board.away_goals)} className="w-10 text-center bg-[#160b0e] border border-red-900/60 rounded py-1 font-bold" />
+                            <span>-</span>
+                            <input type="number" min="0" value={board.away_goals} onChange={e => updateSubGameScore(board, board.home_goals, e.target.value)} className="w-10 text-center bg-[#160b0e] border border-red-900/60 rounded py-1 font-bold" />
+                          </>
+                        ) : <span className="font-black text-red-500">{board.home_goals} - {board.away_goals}</span>}
+                      </div>
+                      <div className="col-span-4 text-right">
+                        {role === 'admin' || (role === 'captain' && myTeamId === match.away_team_id) ? (
+                          <select value={board.away_player_id || ''} onChange={e => assignBoardPlayer(board.id, 'away', e.target.value)} className="w-full bg-[#160b0e] border border-red-900/60 rounded-lg px-2 py-1">
+                            <option value="">-- Starting --</option>
+                            {awaySquad.map(p => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+                          </select>
+                        ) : <span>{players.find(p => p.id === board.away_player_id)?.full_name || 'TBD'}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             );
           })}
-          {matches.length === 0 && <p className="text-center text-zinc-500 py-10">No fixtures scheduled yet.</p>}
         </div>
       )}
 
-      {/* TAB 5: POINTS TABLE */}
+      {/* STANDINGS TAB */}
       {activeTab === 'standings' && (
-        <div className="bg-[#12090c] border border-red-900/50 rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-[#0b0507] text-zinc-400 text-xs uppercase border-b border-red-950">
-                <tr>
-                  <th className="px-4 py-3.5">#</th>
-                  <th className="px-4 py-3.5">Team</th>
-                  <th className="px-4 py-3.5 text-center">P</th>
-                  <th className="px-4 py-3.5 text-center">W</th>
-                  <th className="px-4 py-3.5 text-center">D</th>
-                  <th className="px-4 py-3.5 text-center">L</th>
-                  <th className="px-4 py-3.5 text-center">GF</th>
-                  <th className="px-4 py-3.5 text-center">GA</th>
-                  <th className="px-4 py-3.5 text-center">GD</th>
-                  <th className="px-4 py-3.5 text-center text-red-500">PTS</th>
+        <div className="bg-[#12090c] border border-red-900/50 rounded-2xl overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-[#0b0507] text-zinc-400 text-xs uppercase border-b border-red-950">
+              <tr>
+                <th className="px-4 py-3.5">#</th><th className="px-4 py-3.5">Team</th>
+                <th className="px-4 py-3.5 text-center">P</th><th className="px-4 py-3.5 text-center">W</th>
+                <th className="px-4 py-3.5 text-center">D</th><th className="px-4 py-3.5 text-center">L</th>
+                <th className="px-4 py-3.5 text-center">GD</th><th className="px-4 py-3.5 text-center text-red-500">PTS</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-red-950/60">
+              {pointsTable.map((t, idx) => (
+                <tr key={t.id}>
+                  <td className="px-4 py-3.5 font-bold text-zinc-400">{idx + 1}</td>
+                  <td className="px-4 py-3.5 font-extrabold text-white">{t.name}</td>
+                  <td className="px-4 py-3.5 text-center">{t.p}</td>
+                  <td className="px-4 py-3.5 text-center text-emerald-400">{t.w}</td>
+                  <td className="px-4 py-3.5 text-center">{t.d}</td>
+                  <td className="px-4 py-3.5 text-center text-red-400">{t.l}</td>
+                  <td className="px-4 py-3.5 text-center">{t.gd > 0 ? `+${t.gd}` : t.gd}</td>
+                  <td className="px-4 py-3.5 text-center font-black text-red-500">{t.pts}</td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-red-950/60">
-                {pointsTable.map((t, idx) => (
-                  <tr key={t.id} className="hover:bg-red-950/20">
-                    <td className="px-4 py-3.5 font-bold text-zinc-400">{idx + 1}</td>
-                    <td className="px-4 py-3.5 font-extrabold text-white">{t.name}</td>
-                    <td className="px-4 py-3.5 text-center">{t.p}</td>
-                    <td className="px-4 py-3.5 text-center text-emerald-400">{t.w}</td>
-                    <td className="px-4 py-3.5 text-center">{t.d}</td>
-                    <td className="px-4 py-3.5 text-center text-red-400">{t.l}</td>
-                    <td className="px-4 py-3.5 text-center">{t.gf}</td>
-                    <td className="px-4 py-3.5 text-center">{t.ga}</td>
-                    <td className="px-4 py-3.5 text-center">{t.gd > 0 ? `+${t.gd}` : t.gd}</td>
-                    <td className="px-4 py-3.5 text-center font-black text-red-500 text-base">{t.pts}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* AUTO KNOCKOUT BRACKET TAB */}
+      {activeTab === 'knockouts' && (
+        <div className="bg-[#12090c] border border-red-900/50 rounded-2xl p-6">
+          <h2 className="text-xl font-black uppercase mb-6 text-center text-red-500">🏆 AUTO KNOCKOUT BRACKET (TOP 4)</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="bg-[#0b0507] border border-red-900/60 rounded-2xl p-5">
+              <span className="text-xs font-extrabold text-amber-400 uppercase">Semi-Final 1 (1st vs 4th)</span>
+              <div className="mt-3 space-y-2">
+                <div className="flex justify-between p-3 bg-[#160b0e] rounded-xl font-bold"><span>#1 {pointsTable[0]?.name || 'TBD'}</span><span className="text-red-500">{pointsTable[0]?.pts ?? 0} Pts</span></div>
+                <div className="flex justify-between p-3 bg-[#160b0e] rounded-xl font-bold"><span>#4 {pointsTable[3]?.name || 'TBD'}</span><span className="text-red-500">{pointsTable[3]?.pts ?? 0} Pts</span></div>
+              </div>
+            </div>
+            <div className="bg-[#0b0507] border border-red-900/60 rounded-2xl p-5">
+              <span className="text-xs font-extrabold text-amber-400 uppercase">Semi-Final 2 (2nd vs 3rd)</span>
+              <div className="mt-3 space-y-2">
+                <div className="flex justify-between p-3 bg-[#160b0e] rounded-xl font-bold"><span>#2 {pointsTable[1]?.name || 'TBD'}</span><span className="text-red-500">{pointsTable[1]?.pts ?? 0} Pts</span></div>
+                <div className="flex justify-between p-3 bg-[#160b0e] rounded-xl font-bold"><span>#3 {pointsTable[2]?.name || 'TBD'}</span><span className="text-red-500">{pointsTable[2]?.pts ?? 0} Pts</span></div>
+              </div>
+            </div>
           </div>
         </div>
       )}
 
-      {/* TAB 6: SCORERS & MVP */}
+      {/* SCORERS & MVP */}
       {activeTab === 'stats' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5">
-            <h3 className="text-lg font-black mb-4 text-amber-400">⚽ GOLDEN BOOT (TOP SCORERS)</h3>
+            <h3 className="text-lg font-black mb-4 text-amber-400">⚽ GOLDEN BOOT</h3>
             <div className="space-y-2">
               {topScorers.map((p, idx) => (
                 <div key={p.id} className="flex justify-between items-center bg-[#0b0507] p-3 rounded-xl border border-red-950">
-                  <div>
-                    <span className="font-bold text-zinc-500 mr-2">#{idx + 1}</span>
-                    <span className="font-bold text-white">{p.full_name}</span>
-                    <span className="text-xs text-zinc-500 ml-2">({teams.find(t => t.id === p.team_id)?.name})</span>
-                  </div>
+                  <span className="font-bold">#{idx + 1} {p.full_name}</span>
                   <span className="px-3 py-1 bg-amber-500/15 text-amber-400 font-black rounded-lg text-sm">{p.goals} Goals</span>
                 </div>
               ))}
-              {topScorers.length === 0 && <p className="text-xs text-zinc-500">Goals appear once matches are marked Completed.</p>}
             </div>
           </div>
-
           <div className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5">
-            <h3 className="text-lg font-black mb-4 text-red-500">🏆 TOURNAMENT MVP</h3>
+            <h3 className="text-lg font-black mb-4 text-red-500">🏆 MVP LEADERBOARD</h3>
             <div className="space-y-2">
               {mvpList.map((p, idx) => (
                 <div key={p.id} className="flex justify-between items-center bg-[#0b0507] p-3 rounded-xl border border-red-950">
-                  <div>
-                    <span className="font-bold text-zinc-500 mr-2">#{idx + 1}</span>
-                    <span className="font-bold text-white">{p.full_name}</span>
-                    <p className="text-[11px] text-zinc-400 ml-6">Wins: {p.wins} • Goals: {p.goals} • MOTM: {p.mvpAwards}</p>
-                  </div>
+                  <span className="font-bold">#{idx + 1} {p.full_name}</span>
                   <span className="px-3 py-1 bg-red-600/20 text-red-400 font-black rounded-lg text-sm">{p.mvpScore} Pts</span>
                 </div>
               ))}
-              {mvpList.length === 0 && <p className="text-xs text-zinc-500">MVP rankings update automatically after completed matches.</p>}
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 7: WA PREVIEW (Shareable WhatsApp Text Generator) */}
+      {/* WA PREVIEW + POSTER IMAGE DOWNLOAD */}
       {activeTab === 'wapreview' && (
         <div className="max-w-xl mx-auto bg-[#12090c] border border-red-900/50 rounded-2xl p-6">
-          <h2 className="text-lg font-black uppercase mb-2">📲 WhatsApp Group Share Preview</h2>
-          <p className="text-xs text-zinc-400 mb-4">Copy formatted standings, results, or top scorers directly for your WhatsApp group.</p>
+          <h2 className="text-lg font-black uppercase mb-2">📲 WhatsApp Share & Poster</h2>
           <div className="flex gap-2 mb-4">
-            {[
-              { id: 'standings', label: 'Points Table' },
-              { id: 'results', label: 'Match Results' },
-              { id: 'scorers', label: 'Top Scorers' }
-            ].map(item => (
-              <button
-                key={item.id}
-                onClick={() => setWaType(item.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${waType === item.id ? 'bg-red-600 text-white border-red-500' : 'bg-[#0b0507] text-zinc-400 border-red-950'}`}
-              >
-                {item.label}
-              </button>
+            {[{ id: 'standings', label: 'Points Table' }, { id: 'results', label: 'Results' }, { id: 'scorers', label: 'Top Scorers' }].map(i => (
+              <button key={i.id} onClick={() => setWaType(i.id)} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${waType === i.id ? 'bg-red-600 text-white border-red-500' : 'bg-[#0b0507] text-zinc-400 border-red-950'}`}>{i.label}</button>
             ))}
           </div>
-          <pre className="bg-[#0b0507] border border-red-950 rounded-xl p-4 text-xs text-zinc-200 whitespace-pre-wrap font-mono mb-4">
-            {generateWhatsAppText()}
-          </pre>
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(generateWhatsAppText());
-              setCopiedWa(true);
-              setTimeout(() => setCopiedWa(false), 2500);
-            }}
-            className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs uppercase flex items-center justify-center gap-2"
-          >
-            <Copy className="w-4 h-4" /> {copiedWa ? 'COPIED TO CLIPBOARD!' : 'COPY FOR WHATSAPP'}
-          </button>
+          <pre className="bg-[#0b0507] border border-red-950 rounded-xl p-4 text-xs text-zinc-200 whitespace-pre-wrap font-mono mb-4">{generateWhatsAppText()}</pre>
+          <div className="grid grid-cols-2 gap-3">
+            <button onClick={() => { navigator.clipboard.writeText(generateWhatsAppText()); setCopiedWa(true); setTimeout(() => setCopiedWa(false), 2000); }} className="py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold rounded-xl text-xs uppercase flex items-center justify-center gap-2">
+              <Copy className="w-4 h-4" /> {copiedWa ? 'COPIED!' : 'COPY TEXT'}
+            </button>
+            <button onClick={downloadPosterImage} className="py-3 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-xs uppercase flex items-center justify-center gap-2">
+              <Download className="w-4 h-4" /> DOWNLOAD POSTER
+            </button>
+          </div>
         </div>
       )}
 
-      {/* TAB 8: LOGIN */}
+      {/* LOGIN */}
       {activeTab === 'login' && (
         <div className="max-w-md mx-auto bg-[#12090c] border border-red-900/50 rounded-2xl p-6">
-          <h2 className="text-xl font-black uppercase mb-4">Switch Role (Admin / Captain)</h2>
+          <h2 className="text-xl font-black uppercase mb-4">Switch Role</h2>
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setSelectedLoginType('admin')} className={`py-2.5 rounded-xl text-xs font-extrabold uppercase border ${selectedLoginType === 'admin' ? 'bg-red-600 text-white border-red-500' : 'bg-[#0b0507] text-zinc-400 border-red-950'}`}>
-                Admin
-              </button>
-              <button type="button" onClick={() => setSelectedLoginType('captain')} className={`py-2.5 rounded-xl text-xs font-extrabold uppercase border ${selectedLoginType === 'captain' ? 'bg-red-600 text-white border-red-500' : 'bg-[#0b0507] text-zinc-400 border-red-950'}`}>
-                Team Captain
-              </button>
+              <button type="button" onClick={() => setSelectedLoginType('admin')} className={`py-2.5 rounded-xl text-xs font-extrabold uppercase border ${selectedLoginType === 'admin' ? 'bg-red-600 text-white border-red-500' : 'bg-[#0b0507] text-zinc-400 border-red-950'}`}>Admin</button>
+              <button type="button" onClick={() => setSelectedLoginType('captain')} className={`py-2.5 rounded-xl text-xs font-extrabold uppercase border ${selectedLoginType === 'captain' ? 'bg-red-600 text-white border-red-500' : 'bg-[#0b0507] text-zinc-400 border-red-950'}`}>Captain</button>
             </div>
-
             {selectedLoginType === 'captain' && (
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Select Your Team</label>
-                <select required value={selectedCaptainTeam} onChange={e => setSelectedCaptainTeam(e.target.value)} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm">
-                  <option value="">-- Choose Team --</option>
-                  {teams.map(t => <option key={t.id} value={t.id}>{t.name} ({t.captain_name})</option>)}
-                </select>
-              </div>
+              <select required value={selectedCaptainTeam} onChange={e => setSelectedCaptainTeam(e.target.value)} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm">
+                <option value="">-- Choose Team --</option>
+                {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
             )}
-
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Enter 4-Digit PIN (Default Admin PIN: 1234)</label>
-              <input required type="password" placeholder="****" value={pinInput} onChange={e => setPinInput(e.target.value)} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
-            </div>
-
-            <button type="submit" className="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-xs uppercase tracking-wider">
-              Login
-            </button>
+            <input required type="password" placeholder="Enter PIN" value={pinInput} onChange={e => setPinInput(e.target.value)} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
+            <button type="submit" className="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-xs uppercase">Login</button>
           </form>
         </div>
       )}
 
-      {/* TAB 9: ADMIN CONTROL */}
+      {/* ADMIN TAB (Custom Format: Any Number of Starting Players & Subs) */}
       {activeTab === 'admin' && role === 'admin' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5">
-            <h3 className="text-base font-black uppercase mb-4">⚙️ Tournament Format (5v5 / 6v6)</h3>
+            <h3 className="text-base font-black uppercase mb-4">⚙️ Custom Tournament Format</h3>
             <div className="space-y-3 text-sm">
               <div>
                 <label className="block text-xs text-zinc-400 mb-1">Tournament Name</label>
                 <input type="text" value={settings.tournament_name} onChange={e => setSettings({ ...settings, tournament_name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Match Format</label>
-                  <select value={settings.match_format} onChange={e => setSettings({ ...settings, match_format: Number(e.target.value) })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2">
-                    <option value={5}>5 vs 5 (5 Lineup)</option>
-                    <option value={6}>6 vs 6 (6 Lineup)</option>
-                  </select>
+                  <label className="block text-xs text-zinc-400 mb-1">Playing (e.g. 5, 6, 7)</label>
+                  <input type="number" min="1" max="15" value={settings.match_format} onChange={e => setSettings({ ...settings, match_format: Number(e.target.value) })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 font-bold text-red-400" />
                 </div>
                 <div>
-                  <label className="block text-xs text-zinc-400 mb-1">Max Squad Size</label>
-                  <input type="number" value={settings.max_squad_size} onChange={e => setSettings({ ...settings, max_squad_size: Number(e.target.value) })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
+                  <label className="block text-xs text-zinc-400 mb-1">Subs (e.g. 2, 3)</label>
+                  <input type="number" min="0" max="10" value={settings.max_subs ?? 2} onChange={e => setSettings({ ...settings, max_subs: Number(e.target.value) })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 font-bold text-amber-400" />
+                </div>
+                <div>
+                  <label className="block text-xs text-zinc-400 mb-1">Max Squad</label>
+                  <input type="number" min="1" max="25" value={settings.max_squad_size} onChange={e => setSettings({ ...settings, max_squad_size: Number(e.target.value) })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 font-bold text-emerald-400" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -985,8 +940,7 @@ export default function ButchersLigaApp() {
                 <div>
                   <label className="block text-xs text-zinc-400 mb-1">Registration</label>
                   <select value={settings.registration_open ? 'open' : 'closed'} onChange={e => setSettings({ ...settings, registration_open: e.target.value === 'open' })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2">
-                    <option value="open">Open</option>
-                    <option value="closed">Closed</option>
+                    <option value="open">Open</option><option value="closed">Closed</option>
                   </select>
                 </div>
               </div>
@@ -995,11 +949,12 @@ export default function ButchersLigaApp() {
                   await supabase.from('tournament_settings').update({
                     tournament_name: settings.tournament_name,
                     match_format: settings.match_format,
+                    max_subs: settings.max_subs,
                     max_squad_size: settings.max_squad_size,
                     admin_pin: settings.admin_pin,
                     registration_open: settings.registration_open
                   }).eq('id', 1);
-                  alert('Settings Saved!');
+                  alert('Custom Format & Settings Saved!');
                 }}
                 className="w-full py-2.5 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-xs uppercase"
               >
@@ -1009,25 +964,24 @@ export default function ButchersLigaApp() {
           </div>
 
           <div className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5">
-            <h3 className="text-base font-black uppercase mb-4">➕ Add Team & Captain</h3>
+            <h3 className="text-base font-black uppercase mb-4">➕ Add Team & Logo</h3>
             <form onSubmit={handleAddTeam} className="space-y-3 text-sm">
-              <input required type="text" placeholder="Team Name (e.g. MANCHESTER UNITED)" value={teamForm.name} onChange={e => setTeamForm({ ...teamForm, name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
-              <input required type="text" placeholder="Captain Name (Auto-added to squad)" value={teamForm.captain_name} onChange={e => setTeamForm({ ...teamForm, captain_name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
+              <input required type="text" placeholder="Team Name" value={teamForm.name} onChange={e => setTeamForm({ ...teamForm, name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
+              <input required type="text" placeholder="Captain Name" value={teamForm.captain_name} onChange={e => setTeamForm({ ...teamForm, captain_name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
+              <input type="url" placeholder="Team Logo Image URL (Optional)" value={teamForm.logo_url} onChange={e => setTeamForm({ ...teamForm, logo_url: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
               <div className="grid grid-cols-2 gap-3">
-                <input required type="text" placeholder="Captain 4-Digit PIN" value={teamForm.captain_pin} onChange={e => setTeamForm({ ...teamForm, captain_pin: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
-                <input required type="number" placeholder="Purse (10000)" value={teamForm.total_purse} onChange={e => setTeamForm({ ...teamForm, total_purse: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
+                <input required type="text" placeholder="Captain PIN" value={teamForm.captain_pin} onChange={e => setTeamForm({ ...teamForm, captain_pin: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
+                <input required type="number" placeholder="Purse" value={teamForm.total_purse} onChange={e => setTeamForm({ ...teamForm, total_purse: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
               </div>
-              <button type="submit" className="w-full py-2.5 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-xs uppercase">
-                Create Team & Captain
-              </button>
+              <button type="submit" className="w-full py-2.5 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-xs uppercase">Create Team</button>
             </form>
           </div>
 
           <div className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5 md:col-span-2">
-            <h3 className="text-base font-black uppercase mb-4">📅 Schedule New Match Fixture</h3>
+            <h3 className="text-base font-black uppercase mb-4">📅 Schedule New Match ({settings.match_format}v{settings.match_format})</h3>
             <form onSubmit={handleCreateMatch} className="grid grid-cols-1 md:grid-cols-5 gap-3 text-sm">
               <input type="number" placeholder="Match #" value={matchForm.match_number} onChange={e => setMatchForm({ ...matchForm, match_number: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
-              <input type="text" placeholder="Round (Group Stage)" value={matchForm.round_name} onChange={e => setMatchForm({ ...matchForm, round_name: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
+              <input type="text" placeholder="Round" value={matchForm.round_name} onChange={e => setMatchForm({ ...matchForm, round_name: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
               <select required value={matchForm.home_team_id} onChange={e => setMatchForm({ ...matchForm, home_team_id: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2">
                 <option value="">-- Home Team --</option>
                 {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -1036,17 +990,14 @@ export default function ButchersLigaApp() {
                 <option value="">-- Away Team --</option>
                 {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
-              <button type="submit" className="bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl py-2 text-xs uppercase">
-                Add Match
-              </button>
+              <button type="submit" className="bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl py-2 text-xs uppercase">Add Match</button>
             </form>
           </div>
         </div>
       )}
 
-      {/* Footer */}
       <footer className="text-center text-[11px] text-zinc-500 mt-10 pt-4 border-t border-red-950/60">
-        © 2018–2026 <span className="text-zinc-300 font-bold">BUTCHERS LIGA</span> • ESTD. 2018 • All rights reserved.
+        © 2018–2026 <span className="text-zinc-300 font-bold">BUTCHERS LIGA</span> • All rights reserved.
       </footer>
     </div>
   );
