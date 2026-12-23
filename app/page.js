@@ -42,7 +42,15 @@ export default function ButchersLigaApp() {
   const [selectedCaptainTeam, setSelectedCaptainTeam] = useState('');
 
   // Forms
-  const [regForm, setRegForm] = useState({ full_name: '', pes_username: '', whatsapp_number: '', position: 'CF', photo_url: '' });
+ const [regForm, setRegForm] = useState({
+    full_name: '',
+    pes_username: '',
+    whatsapp_number: '',
+    position: 'CF',
+    photo_url: '',
+    highest_division: 'Div 1',
+    highest_ranking: ''
+  });
   const [regSuccess, setRegSuccess] = useState(false);
   const [teamForm, setTeamForm] = useState({ name: '', captain_name: '', captain_pin: '', total_purse: 10000, logo_url: '' });
   const [matchForm, setMatchForm] = useState({ match_number: 1, round_name: 'Group Stage', home_team_id: '', away_team_id: '' });
@@ -196,9 +204,9 @@ export default function ButchersLigaApp() {
   // Player Registration
   const handleRegisterPlayer = async (e) => {
     e.preventDefault();
-    if (!regForm.full_name || !regForm.pes_username) return;
-    await supabase.from('players').insert([{ ...regForm, base_price: 200, status: 'registered' }]);
-    setRegForm({ full_name: '', pes_username: '', whatsapp_number: '', position: 'CF', photo_url: '' });
+    if (!regForm.full_name || !regForm.whatsapp_number) return;
+    await supabase.from('players').insert([{ ...regForm, highest_ranking: Number(regForm.highest_ranking) || 0, base_price: 200, status: 'registered' }]);
+    setRegForm({ full_name: '', pes_username: '', whatsapp_number: '', position: 'CF', photo_url: '', highest_division: 'Div 1', highest_ranking: '' });
     setRegSuccess(true);
     setTimeout(() => setRegSuccess(false), 4000);
   };
@@ -1002,36 +1010,74 @@ export default function ButchersLigaApp() {
         <div className="max-w-lg mx-auto bg-[#12090c] border border-red-900/50 rounded-2xl p-6">
           <h2 className="text-xl font-black mb-1 uppercase">Player Registration</h2>
           <p className="text-xs text-zinc-400 mb-6">Enter your details & photo link to join the live auction.</p>
-          <form onSubmit={handleRegisterPlayer} className="space-y-4">
-            <input required type="text" placeholder="Full Name *" value={regForm.full_name} onChange={e => setRegForm({ ...regForm, full_name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
-            <input required type="text" placeholder="eFootball / PES Username *" value={regForm.pes_username} onChange={e => setRegForm({ ...regForm, pes_username: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
-          <div>
-              <label className="block text-xs text-zinc-400 mb-1">Player Photo (Optional)</label>
-              <div className="flex items-center gap-3">
+          <<form onSubmit={handleRegisterPlayer} className="space-y-4">
+              <input
+                required
+                type="text"
+                placeholder="Full Name *"
+                value={regForm.full_name}
+                onChange={e => setRegForm({ ...regForm, full_name: e.target.value })}
+                className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm"
+              />
+              <input
+                required
+                type="text"
+                placeholder="WhatsApp Number *"
+                value={regForm.whatsapp_number}
+                onChange={e => setRegForm({ ...regForm, whatsapp_number: e.target.value })}
+                className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm"
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  value={regForm.highest_division}
+                  onChange={e => setRegForm({ ...regForm, highest_division: e.target.value })}
+                  className="bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm"
+                >
+                  <option value="Div 1">Division 1</option>
+                  <option value="Div 2">Division 2</option>
+                  <option value="Div 3">Division 3</option>
+                  <option value="Div 4">Division 4</option>
+                  <option value="Div 5+">Division 5+</option>
+                </select>
                 <input
-                  type="file"
-                  accept="image/*"
-                  onChange={e => handleImageUpload(e, (base64) => setRegForm({ ...regForm, photo_url: base64 }))}
-                  className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-xs text-zinc-300 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-red-600 file:text-white file:font-bold file:cursor-pointer"
+                  required
+                  type="number"
+                  placeholder="Highest Ranking (eg: 8000) *"
+                  value={regForm.highest_ranking}
+                  onChange={e => setRegForm({ ...regForm, highest_ranking: e.target.value })}
+                  className="bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm"
                 />
-                {regForm.photo_url && (
-                  <img src={regForm.photo_url} alt="Preview" className="w-10 h-10 rounded-full object-cover border border-red-500 shrink-0" />
-                )}
               </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <select value={regForm.position} onChange={e => setRegForm({ ...regForm, position: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm">
-                <option value="CF">CF / Forward</option>
-                <option value="AMF">AMF / Wing</option>
-                <option value="CMF">CMF / DMF</option>
-                <option value="CB">CB / Fullback</option>
-                <option value="GK">GK</option>
-              </select>
-              <input type="text" placeholder="WhatsApp Number" value={regForm.whatsapp_number} onChange={e => setRegForm({ ...regForm, whatsapp_number: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
-            </div>
-            <button type="submit" className="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-sm uppercase">Submit Registration</button>
-            {regSuccess && <div className="flex items-center gap-2 text-emerald-400 text-xs bg-emerald-500/10 p-3 rounded-xl border border-emerald-500/30"><CheckCircle className="w-4 h-4" /> Registered successfully!</div>}
-          </form>
+              <input
+                type="text"
+                placeholder="eFootball / PES Username (Optional)"
+                value={regForm.pes_username}
+                onChange={e => setRegForm({ ...regForm, pes_username: e.target.value })}
+                className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm"
+              />
+              <div>
+                <label className="block text-xs text-zinc-400 mb-1">Player Photo (Optional)</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={e => handleImageUpload(e, (base64) => setRegForm({ ...regForm, photo_url: base64 }))}
+                    className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-xs text-zinc-400 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-red-600 file:text-white file:font-bold file:cursor-pointer"
+                  />
+                  {regForm.photo_url && (
+                    <img src={regForm.photo_url} alt="preview" className="w-10 h-10 rounded-full object-cover border border-red-500 shrink-0" />
+                  )}
+                </div>
+              </div>
+              <button type="submit" className="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-sm uppercase">
+                Submit Registration
+              </button>
+              {regSuccess && (
+                <div className="flex items-center gap-2 text-emerald-400 text-xs bg-emerald-500/10 p-3 rounded-xl border border-emerald-500/40">
+                  <CheckCircle className="w-4 h-4" /> Registered successfully!
+                </div>
+              )}
+            </form>
         </div>
       )}
 
