@@ -1011,7 +1011,7 @@ export default function ButchersLigaApp() {
         <div className="max-w-lg mx-auto bg-[#12090c] border border-red-900/50 rounded-2xl p-6">
           <h2 className="text-xl font-black mb-1 uppercase">Player Registration</h2>
           <p className="text-xs text-zinc-400 mb-6">Enter your details & photo link to join the live auction.</p>
-          <<form onSubmit={handleRegisterPlayer} className="space-y-4">
+          <form onSubmit={handleRegisterPlayer} className="space-y-4">
               <input
                 required
                 type="text"
