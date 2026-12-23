@@ -79,6 +79,34 @@ export default function ButchersLigaApp() {
     } catch (e) {}
   };
 
+// Direct Image Upload & Auto-Compress (Phone/PC -> Base64)
+  const handleImageUpload = (e, callback) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxSize = 250;
+        let width = img.width;
+        let height = img.height;
+        if (width > height) {
+          if (width > maxSize) { height = Math.round((height * maxSize) / width); width = maxSize; }
+        } else {
+          if (height > maxSize) { width = Math.round((width * maxSize) / height); height = maxSize; }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        callback(canvas.toDataURL('image/webp', 0.8));
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  
   const fetchAllData = async () => {
     const [setRes, teamRes, playRes, aucRes, matRes, subRes] = await Promise.all([
       supabase.from('tournament_settings').select('*').eq('id', 1).single(),
@@ -663,7 +691,20 @@ export default function ButchersLigaApp() {
           <form onSubmit={handleRegisterPlayer} className="space-y-4">
             <input required type="text" placeholder="Full Name *" value={regForm.full_name} onChange={e => setRegForm({ ...regForm, full_name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
             <input required type="text" placeholder="eFootball / PES Username *" value={regForm.pes_username} onChange={e => setRegForm({ ...regForm, pes_username: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
-            <input type="url" placeholder="Player Photo URL (Optional)" value={regForm.photo_url} onChange={e => setRegForm({ ...regForm, photo_url: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm" />
+          <div>
+              <label className="block text-xs text-zinc-400 mb-1">Player Photo (Optional)</label>
+              <div className="flex items-center gap-3">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={e => handleImageUpload(e, (base64) => setRegForm({ ...regForm, photo_url: base64 }))}
+                  className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-xs text-zinc-300 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-red-600 file:text-white file:font-bold file:cursor-pointer"
+                />
+                {regForm.photo_url && (
+                  <img src={regForm.photo_url} alt="Preview" className="w-10 h-10 rounded-full object-cover border border-red-500 shrink-0" />
+                )}
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <select value={regForm.position} onChange={e => setRegForm({ ...regForm, position: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm">
                 <option value="CF">CF / Forward</option>
@@ -968,7 +1009,20 @@ export default function ButchersLigaApp() {
             <form onSubmit={handleAddTeam} className="space-y-3 text-sm">
               <input required type="text" placeholder="Team Name" value={teamForm.name} onChange={e => setTeamForm({ ...teamForm, name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
               <input required type="text" placeholder="Captain Name" value={teamForm.captain_name} onChange={e => setTeamForm({ ...teamForm, captain_name: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
-              <input type="url" placeholder="Team Logo Image URL (Optional)" value={teamForm.logo_url} onChange={e => setTeamForm({ ...teamForm, logo_url: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
+             <div>
+                <label className="block text-xs text-zinc-400 mb-1">Team Logo (Optional)</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={e => handleImageUpload(e, (base64) => setTeamForm({ ...teamForm, logo_url: base64 }))}
+                    className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-xs text-zinc-300 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-red-600 file:text-white file:font-bold file:cursor-pointer"
+                  />
+                  {teamForm.logo_url && (
+                    <img src={teamForm.logo_url} alt="Logo Preview" className="w-10 h-10 rounded-lg object-cover border border-red-500 shrink-0" />
+                  )}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <input required type="text" placeholder="Captain PIN" value={teamForm.captain_pin} onChange={e => setTeamForm({ ...teamForm, captain_pin: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
                 <input required type="number" placeholder="Purse" value={teamForm.total_purse} onChange={e => setTeamForm({ ...teamForm, total_purse: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
