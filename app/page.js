@@ -529,32 +529,103 @@ export default function ButchersLigaApp() {
       </header>
 
       {/* Navigation Pill Bar */}
-      <nav className="flex flex-wrap items-center justify-between gap-1.5 mb-6 bg-[#11080a] p-2 rounded-2xl border border-red-950/80">
-        {[
-          { id: 'home', label: 'HOME', icon: Home },
-          { id: 'auction', label: 'LIVE AUCTION', icon: Gavel },
-          { id: 'register', label: 'REGISTER', icon: UserPlus },
-          { id: 'squads', label: 'SQUADS', icon: Users },
-          { id: 'fixtures', label: 'FIXTURES', icon: Calendar },
-          { id: 'standings', label: 'TABLE', icon: Shield },
-          { id: 'knockouts', label: 'KNOCKOUTS', icon: Trophy },
-          { id: 'stats', label: 'SCORERS & MVP', icon: Award },
-          { id: 'wapreview', label: 'WA PREVIEW', icon: MessageSquare },
-          ...(role === 'admin' ? [{ id: 'admin', label: 'ADMIN', icon: Lock }] : [])
-        ].map(tab => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-extrabold tracking-wide transition ${isActive ? 'bg-red-600 text-white shadow-lg shadow-red-600/30' : 'text-zinc-400 hover:text-white hover:bg-red-950/40'}`}
-            >
-              <Icon className="w-3.5 h-3.5" /> {tab.label}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Clean 5 Main Tabs + Sub-Tabs Navigation */}
+        <div className="mb-6 space-y-2.5">
+          <nav className={`grid ${role === 'admin' ? 'grid-cols-5' : 'grid-cols-4'} gap-1.5 sm:gap-2 bg-[#12090c] p-1.5 rounded-2xl border border-red-950/80`}>
+            {[
+              { id: 'home', label: 'HOME', tabs: ['home'] },
+              { id: 'auction_group', label: 'AUCTION', tabs: ['auction', 'register'] },
+              { id: 'matches_group', label: 'MATCHES', tabs: ['fixtures', 'standings', 'knockouts'] },
+              { id: 'teams_group', label: 'TEAMS', tabs: ['squads', 'stats', 'wapreview'] },
+              ...(role === 'admin' ? [{ id: 'admin_group', label: 'ADMIN', tabs: ['admin'] }] : []),
+            ].map(group => {
+              const isActive = group.tabs.includes(activeTab);
+              return (
+                <button
+                  key={group.id}
+                  onClick={() => setActiveTab(group.tabs[0])}
+                  className={`py-2.5 px-1 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold tracking-wide transition ${
+                    isActive
+                      ? 'bg-red-600 text-white shadow-lg shadow-red-900/40'
+                      : 'text-zinc-400 hover:text-white hover:bg-red-950/40'
+                  }`}
+                >
+                  {group.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Sub-Tabs (Pills) */}
+          {['auction', 'register'].includes(activeTab) && (
+            <div className="flex justify-center gap-2">
+              <button
+                onClick={() => setActiveTab('auction')}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
+                  activeTab === 'auction'
+                    ? 'bg-red-600/20 text-red-400 border border-red-500/50'
+                    : 'bg-[#12090c] text-zinc-400 border border-red-950/60 hover:text-white'
+                }`}
+              >
+                Live Auction
+              </button>
+              <button
+                onClick={() => setActiveTab('register')}
+                className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
+                  activeTab === 'register'
+                    ? 'bg-red-600/20 text-red-400 border border-red-500/50'
+                    : 'bg-[#12090c] text-zinc-400 border border-red-950/60 hover:text-white'
+                }`}
+              >
+                Register
+              </button>
+            </div>
+          )}
+
+          {['fixtures', 'standings', 'knockouts'].includes(activeTab) && (
+            <div className="flex justify-center gap-2">
+              {[
+                { id: 'fixtures', label: 'Fixtures' },
+                { id: 'standings', label: 'Table' },
+                { id: 'knockouts', label: 'Knockouts' },
+              ].map(sub => (
+                <button
+                  key={sub.id}
+                  onClick={() => setActiveTab(sub.id)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
+                    activeTab === sub.id
+                      ? 'bg-red-600/20 text-red-400 border border-red-500/50'
+                      : 'bg-[#12090c] text-zinc-400 border border-red-950/60 hover:text-white'
+                  }`}
+                >
+                  {sub.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {['squads', 'stats', 'wapreview'].includes(activeTab) && (
+            <div className="flex justify-center gap-2">
+              {[
+                { id: 'squads', label: 'Squads' },
+                { id: 'stats', label: 'Scorers & MVP' },
+                { id: 'wapreview', label: 'WA Preview' },
+              ].map(sub => (
+                <button
+                  key={sub.id}
+                  onClick={() => setActiveTab(sub.id)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
+                    activeTab === sub.id
+                      ? 'bg-red-600/20 text-red-400 border border-red-500/50'
+                      : 'bg-[#12090c] text-zinc-400 border border-red-950/60 hover:text-white'
+                  }`}
+                >
+                  {sub.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
       {/* HOME TAB */}
       {activeTab === 'home' && (
