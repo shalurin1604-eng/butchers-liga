@@ -180,7 +180,7 @@ export default function ButchersLigaApp() {
   const handleAddTeam = async (e) => {
     e.preventDefault();
     if (!teamForm.name || !teamForm.captain_name || !teamForm.captain_pin) return;
-    const { data: newTeam } = await supabase.from('teams').insert([{
+   const { data: newTeam, error } = await supabase.from('teams').insert([{
       name: teamForm.name,
       captain_name: teamForm.captain_name,
       captain_pin: teamForm.captain_pin,
@@ -188,6 +188,11 @@ export default function ButchersLigaApp() {
       remaining_purse: Number(teamForm.total_purse),
       logo_url: teamForm.logo_url || null
     }]).select().single();
+
+    if (error) {
+      alert('Error: ' + error.message);
+      return;
+    }
 
     if (newTeam) {
       await supabase.from('players').insert([{
