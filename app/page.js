@@ -208,6 +208,43 @@ export default function ButchersLigaApp() {
     setTeamForm({ name: '', captain_name: '', captain_pin: '', total_purse: 10000, logo_url: '' });
   };
 
+// Delete Team (Admin only)
+  const handleDeleteTeam = async (teamId, teamName) => {
+    if (!confirm(`"${teamName}" team delete cheyyano? Athile players auction pool-ilekk thirichu pokum.`)) return;
+    // Captain-ne delete cheyyaam, baakki players-ne registered aakkam
+    await supabase.from('players').delete().eq('team_id', teamId).eq('is_captain', true);
+    await supabase.from('players').update({ team_id: null, status: 'registered', sold_price: 0 }).eq('team_id', teamId);
+    const { error } = await supabase.from('teams').delete().eq('id', teamId);
+    if (error) {
+      alert('Delete Error: ' + error.message);
+    } else {
+      fetchAllData();
+    }
+  };
+
+  // Delete Player (Admin only)
+  const handleDeletePlayer = async (player) => {
+    if (!confirm(`"${player.full_name}" player-ne delete cheyyano?`)) return;
+    // Sold player aanel purse thirichu kodukkaam
+    if (player.status === 'sold' && player.team_id && player.sold_price > 0) {
+      const team = teams.find(t => t.id === player.team_id);
+      if (team) {
+        await supabase.from('teams').update({
+          remaining_purse: Number(team.remaining_purse) + Number(player.sold_price)
+        }).eq('id', team.id);
+      }
+    }
+    const { error } = await supabase.from('players').delete().eq('id', player.id);
+    if (error) {
+      alert('Delete Error: ' + error.message);
+    } else {
+      fetchAllData();
+    }
+  };
+
+
+  
+
   // Auction Controls
   const callPlayerToAuction = async (player) => {
     await supabase.from('players').update({ status: 'in_auction' }).eq('id', player.id);
@@ -745,7 +782,18 @@ export default function ButchersLigaApp() {
                       <p className="text-xs text-zinc-400">Capt: {team.captain_name}</p>
                     </div>
                   </div>
-                  <span className="text-xs bg-red-600/20 text-red-400 px-2.5 py-1 rounded-lg font-bold">{squad.length}/{settings.max_squad_size}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs bg-red-600/20 text-red-400 px-2.5 py-1 rounded-lg font-bold">{squad.length}/{settings.max_squad_size}</span>
+                    {role === 'admin' && (
+                      <button
+                        onClick={() => handleDeleteTeam(team.id, team.name)}
+                        className="text-[10px] font-bold px-2 py-1 rounded-lg bg-red-950/60 hover:bg-red-600 text-red-400 hover:text-white border border-red-900/50 transition"
+                        title="Delete Team"
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="space-y-2">
                   {squad.map(p => (
@@ -754,7 +802,18 @@ export default function ButchersLigaApp() {
                         {p.photo_url && <img src={p.photo_url} alt={p.full_name} className="w-6 h-6 rounded-full object-cover" />}
                         <span>{p.full_name} {p.is_captain && '👑'}</span>
                       </div>
-                      <span className="text-xs text-amber-400 font-mono">{p.is_captain ? 'CAPT' : p.sold_price}</span>
+                     <div className="flex items-center gap-1.5">
+                        <span className="text-xs text-amber-400 font-mono">{p.is_captain ? 'CAPT' : p.sold_price}</span>
+                        {role === 'admin' && (
+                          <button
+                            onClick={() => handleDeletePlayer(p)}
+                            className="text-xs text-red-500 hover:text-red-300 font-bold px-1.5 py-0.5 rounded bg-red-950/40 hover:bg-red-900/60"
+                            title="Delete Player"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
