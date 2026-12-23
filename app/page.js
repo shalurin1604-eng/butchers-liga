@@ -56,6 +56,7 @@ export default function ButchersLigaApp() {
   const [matchForm, setMatchForm] = useState({ match_number: 1, round_name: 'Group Stage', home_team_id: '', away_team_id: '' });
   const [waType, setWaType] = useState('standings');
   const [copiedWa, setCopiedWa] = useState(false);
+  const [editingPlayer, setEditingPlayer] = useState(null);
   const [selectedPool, setSelectedPool] = useState('Pool A');
   const [customPools, setCustomPools] = useState([]);
   const [onlineTeams, setOnlineTeams] = useState([]);
@@ -211,7 +212,23 @@ export default function ButchersLigaApp() {
     setRegSuccess(true);
     setTimeout(() => setRegSuccess(false), 4000);
   };
-
+  
+const handleSaveEditPlayer = async (e) => {
+    e.preventDefault();
+    if (!editingPlayer) return;
+    await supabase
+      .from('players')
+      .update({
+        full_name: editingPlayer.full_name,
+        whatsapp_number: editingPlayer.whatsapp_number,
+        highest_division: editingPlayer.highest_division,
+        highest_ranking: Number(editingPlayer.highest_ranking) || 0,
+        pool: editingPlayer.pool || 'Pool A'
+      })
+      .eq('id', editingPlayer.id);
+    setEditingPlayer(null);
+  };
+  
   // Add Team
   const handleAddTeam = async (e) => {
     e.preventDefault();
@@ -1079,6 +1096,80 @@ export default function ButchersLigaApp() {
                 </div>
               )}
             </form>
+
+              {/* ADMIN: Registered Players Table */}
+            {role === 'admin' && (
+              <div className="mt-8 bg-[#12090c] border border-red-950/80 rounded-2xl p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-red-950">
+                  <div>
+                    <h3 className="text-sm font-black text-amber-400 uppercase">
+                      Admin: Registered Players ({players.filter(p => !p.is_captain).length})
+                    </h3>
+                    <p className="text-[11px] text-zinc-400">
+                      Edit, delete, or split registered players into pools.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAutoSplitPools}
+                    className="text-xs font-extrabold px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white"
+                  >
+                    Auto-Sort & Split into Pools
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="text-zinc-500 border-b border-red-950/60">
+                        <th className="py-2 pr-3">#</th>
+                        <th className="py-2 pr-3">PLAYER NAME</th>
+                        <th className="py-2 pr-3">PHONE</th>
+                        <th className="py-2 pr-3">DIVISION</th>
+                        <th className="py-2 pr-3">HIGH RANK</th>
+                        <th className="py-2 pr-3">TARGET POOL</th>
+                        <th className="py-2 text-right">ACTION</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {players.filter(p => !p.is_captain).map((p, idx) => (
+                        <tr key={p.id} className="border-b border-red-950/40 hover:bg-red-950/20">
+                          <td className="py-2.5 pr-3 text-amber-400 font-bold">#{idx + 1}</td>
+                          <td className="py-2.5 pr-3">
+                            <p className="font-bold text-white uppercase">{p.full_name}</p>
+                            <p className="text-[10px] text-zinc-500">{p.pes_username}</p>
+                          </td>
+                          <td className="py-2.5 pr-3 text-zinc-300">{p.whatsapp_number || '-'}</td>
+                          <td className="py-2.5 pr-3 text-emerald-400 font-bold">{p.highest_division || 'Div 1'}</td>
+                          <td className="py-2.5 pr-3 text-white font-bold">{p.highest_ranking || '-'}</td>
+                          <td className="py-2.5 pr-3">
+                            <span className="px-2 py-0.5 rounded bg-red-600/20 text-red-400 border border-red-500/40 font-bold">
+                              {p.pool || 'Pool A'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => setEditingPlayer(p)}
+                              className="text-xs text-amber-400 hover:text-amber-300 px-2 py-1 rounded bg-amber-950/40 mr-1"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePlayer(p)}
+                              className="text-xs text-red-500 hover:text-red-300 px-2 py-1 rounded bg-red-950/40"
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
         </div>
       )}
 
@@ -1436,6 +1527,71 @@ export default function ButchersLigaApp() {
       <footer className="text-center text-[11px] text-zinc-500 mt-10 pt-4 border-t border-red-950/60">
         © 2018–2026 <span className="text-zinc-300 font-bold">BUTCHERS LIGA</span> • All rights reserved.
       </footer>
+
+        {editingPlayer && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveEditPlayer} className="w-full max-w-md bg-[#12090c] border border-red-900 rounded-2xl p-5 space-y-3">
+            <h3 className="text-sm font-black text-amber-400 uppercase">Edit Player Details</h3>
+            <input
+              type="text"
+              placeholder="Full Name"
+              value={editingPlayer.full_name || ''}
+              onChange={e => setEditingPlayer({ ...editingPlayer, full_name: e.target.value })}
+              className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-sm text-white"
+            />
+            <input
+              type="text"
+              placeholder="WhatsApp Number"
+              value={editingPlayer.whatsapp_number || ''}
+              onChange={e => setEditingPlayer({ ...editingPlayer, whatsapp_number: e.target.value })}
+              className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-sm text-white"
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={editingPlayer.highest_division || 'Div 1'}
+                onChange={e => setEditingPlayer({ ...editingPlayer, highest_division: e.target.value })}
+                className="bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-sm text-white"
+              >
+                <option value="Div 1">Division 1</option>
+                <option value="Div 2">Division 2</option>
+                <option value="Div 3">Division 3</option>
+                <option value="Div 4">Division 4</option>
+                <option value="Div 5+">Division 5+</option>
+              </select>
+              <input
+                type="number"
+                placeholder="Highest Ranking"
+                value={editingPlayer.highest_ranking || ''}
+                onChange={e => setEditingPlayer({ ...editingPlayer, highest_ranking: e.target.value })}
+                className="bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-sm text-white"
+              />
+            </div>
+            <input
+              type="text"
+              placeholder="Pool (eg: Pool A)"
+              value={editingPlayer.pool || 'Pool A'}
+              onChange={e => setEditingPlayer({ ...editingPlayer, pool: e.target.value })}
+              className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-sm text-white"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingPlayer(null)}
+                className="px-4 py-2 text-xs font-bold rounded-xl bg-zinc-800 text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-extrabold rounded-xl bg-red-600 hover:bg-red-500 text-white"
+              >
+                Save Changes
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+        
     </div>
   );
 }
