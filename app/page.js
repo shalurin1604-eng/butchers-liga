@@ -200,6 +200,7 @@ export default function ButchersLigaApp() {
       } else alert('Wrong Captain PIN!');
     }
   };
+  
 
   // Player Registration
   const handleRegisterPlayer = async (e) => {
