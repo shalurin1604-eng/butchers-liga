@@ -48,6 +48,9 @@ export default function ButchersLigaApp() {
   const [matchForm, setMatchForm] = useState({ match_number: 1, round_name: 'Group Stage', home_team_id: '', away_team_id: '' });
   const [waType, setWaType] = useState('standings');
   const [copiedWa, setCopiedWa] = useState(false);
+  const [selectedPool, setSelectedPool] = useState('Pool A');
+  const [customPools, setCustomPools] = useState([]);
+  const [onlineTeams, setOnlineTeams] = useState([]);
 
   // Synthesized Esports Sound Effects (No external MP3 needed)
   const playSound = (type) => {
@@ -146,6 +149,30 @@ export default function ButchersLigaApp() {
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [auction.is_active, auction.current_bid, auction.current_player_id]);
 
+// Live Online Captain Status (Supabase Presence)
+  useEffect(() => {
+    if (!supabase) return;
+    const channel = supabase.channel('online-captains', {
+      config: { presence: { key: role === 'captain' && myTeamId ? myTeamId : 'guest-' + Math.random() } }
+    });
+
+    channel
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState();
+        const activeIds = Object.keys(state).filter(k => !k.startsWith('guest-'));
+        setOnlineTeams(activeIds);
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED' && role === 'captain' && myTeamId) {
+          await channel.track({ online_at: new Date().toISOString() });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [role, myTeamId]);
+  
   // Auth Handler
   const handleLogin = (e) => {
     e.preventDefault();
@@ -242,7 +269,71 @@ export default function ButchersLigaApp() {
     }
   };
 
+// Available Pools list
+  const allPools = Array.from(new Set([
+    ...players.filter(p => !p.is_captain).map(p => p.pool || 'Pool A'),
+    ...customPools
+  ])).sort();
 
+  // Auto Split Registered Players into Pools based on Squad Size
+  const handleAutoSplitPools = async () => {
+    const numTeams = teams.length;
+    const slotsPerTeam = Math.max(1, (settings.max_squad_size || 8) - 1);
+    if (numTeams === 0) return alert('Aadyam teams create cheyyuka!');
+
+    if (!confirm(`${slotsPerTeam} Pools (Pool A muthal) aayi players-ne automatic aayi split cheyyano?`)) return;
+
+    const poolPlayers = players.filter(p => !p.is_captain);
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+    const poolNames = Array.from({ length: slotsPerTeam }, (_, i) => `Pool ${letters[i] || i + 1}`);
+
+    for (let i = 0; i < poolPlayers.length; i++) {
+      const assignedPool = poolNames[i % slotsPerTeam];
+      await supabase.from('players').update({ pool: assignedPool }).eq('id', poolPlayers[i].id);
+    }
+
+    setCustomPools(poolNames);
+    setSelectedPool(poolNames[0]);
+    fetchAllData();
+    alert(`Players ${slotsPerTeam} Pools-il split aayi!`);
+  };
+
+  // Manual Add Pool
+  const handleAddPool = () => {
+    const name = prompt('Puthiya Pool Name (eg: Pool H):');
+    if (!name || !name.trim()) return;
+    if (!allPools.includes(name.trim())) {
+      setCustomPools(prev => [...prev, name.trim()]);
+    }
+    setSelectedPool(name.trim());
+  };
+
+  // Delete Pool (moves players back to Pool A)
+  const handleDeletePool = async (poolName) => {
+    if (poolName === 'Pool A') return alert('Pool A delete cheyyaan pattilla.');
+    if (!confirm(`"${poolName}" delete cheyyano? Athile players Pool A-ilekk maarum.`)) return;
+    await supabase.from('players').update({ pool: 'Pool A' }).eq('pool', poolName);
+    setCustomPools(prev => prev.filter(p => p !== poolName));
+    setSelectedPool('Pool A');
+    fetchAllData();
+  };
+
+  // Direct Assign Last Player to Missing Captain
+  const handleAssignPlayerDirect = async (player, team) => {
+    if (!confirm(`"${player.full_name}"-ne "${team.name}" team-ilek direct aayi assign cheyyano?`)) return;
+    const price = Number(player.base_price || 200);
+    await supabase.from('players').update({
+      team_id: team.id,
+      status: 'sold',
+      sold_price: price
+    }).eq('id', player.id);
+
+    await supabase.from('teams').update({
+      remaining_purse: Math.max(0, Number(team.remaining_purse) - price)
+    }).eq('id', team.id);
+
+    fetchAllData();
+  };
   
 
   // Auction Controls
@@ -677,7 +768,25 @@ export default function ButchersLigaApp() {
       )}
 
       {/* LIVE AUCTION TAB (With 15s Timer + Sound + Player Photos) */}
-      {activeTab === 'auction' && (
+    
+       
+
+        {activeTab === 'auction' && (
+          <div className="space-y-5">
+            {/* Online Captains Bar */}
+            <div className="flex flex-wrap items-center gap-2 bg-[#12090c] border border-red-950/80 p-3 rounded-2xl">
+              <span className="text-[11px] font-bold text-zinc-400 uppercase mr-1">Captains Live:</span>
+              {teams.map(t => {
+                const isOnline = onlineTeams.includes(t.id);
+                return (
+                  <div key={t.id} className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0b0507] border border-red-950 text-xs">
+                    <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-green-500 animate-pulse' : 'bg-zinc-600'}`} />
+                    <span className="font-bold text-white">{t.captain_name}</span>
+                    <span className="text-[10px] text-zinc-500">({t.name})</span>
+                  </div>
+                );
+              })}
+            </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-[#12090c] border border-red-900/50 rounded-2xl p-6">
             <div className="flex justify-between items-center mb-4">
@@ -794,6 +903,98 @@ export default function ButchersLigaApp() {
             </div>
           </div>
         </div>
+
+{/* Pools & Players Panel */}
+            <div className="bg-[#12090c] border border-red-950/80 rounded-2xl p-4 mt-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-red-950">
+                <div className="flex items-center gap-3">
+                  <h3 className="text-sm font-black text-white uppercase">Pools & Players</h3>
+                  <select
+                    value={selectedPool}
+                    onChange={e => setSelectedPool(e.target.value)}
+                    className="bg-[#0b0507] border border-red-900/60 text-white text-xs font-bold px-3 py-1.5 rounded-lg"
+                  >
+                    {allPools.map(pool => (
+                      <option key={pool} value={pool}>{pool}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {role === 'admin' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button onClick={handleAutoSplitPools} className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white">
+                      Auto Split Pools
+                    </button>
+                    <button onClick={handleAddPool} className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white">
+                      + New Pool
+                    </button>
+                    {selectedPool !== 'Pool A' && (
+                      <button onClick={() => handleDeletePool(selectedPool)} className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-red-950 hover:bg-red-800 text-red-400">
+                        Delete Pool
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {(() => {
+                const poolPlayers = players.filter(p => !p.is_captain && (p.pool || 'Pool A') === selectedPool);
+                const unsoldInPool = poolPlayers.filter(p => p.status !== 'sold');
+                const teamsWithPlayerInPool = new Set(poolPlayers.filter(p => p.status === 'sold').map(p => p.team_id));
+                const missingTeams = teams.filter(t => !teamsWithPlayerInPool.has(t.id));
+
+                return (
+                  <div className="space-y-3">
+                    {role === 'admin' && unsoldInPool.length === 1 && missingTeams.length === 1 && (
+                      <div className="flex items-center justify-between bg-amber-500/10 border border-amber-500/40 p-3 rounded-xl">
+                        <span className="text-xs text-amber-300 font-bold">
+                          Last player <b>{unsoldInPool[0].full_name}</b> -> <b>{missingTeams[0].name}</b> team-ilek assign cheyyaam:
+                        </span>
+                        <button
+                          onClick={() => handleAssignPlayerDirect(unsoldInPool[0], missingTeams[0])}
+                          className="text-xs font-extrabold px-3 py-1.5 rounded-lg bg-amber-500 text-black hover:bg-amber-400"
+                        >
+                          Assign to {missingTeams[0].name}
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {poolPlayers.map(p => {
+                        const soldTeam = teams.find(t => t.id === p.team_id);
+                        return (
+                          <div key={p.id} className="flex items-center justify-between bg-[#0b0507] border border-red-950 p-3 rounded-xl">
+                            <div>
+                              <p className="text-sm font-bold text-white">{p.full_name}</p>
+                              <p className="text-[11px] text-zinc-400">
+                                {p.position} • {p.status === 'sold' ? `SOLD (${soldTeam?.name} - ${p.sold_price})` : 'UNSOLD / READY'}
+                              </p>
+                            </div>
+                            {role === 'admin' && (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  onClick={() => callPlayerToAuction(p)}
+                                  className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-400 border border-amber-500/40 hover:bg-amber-600 hover:text-white"
+                                >
+                                  {p.status === 'sold' ? 'Re-Call' : 'Call'}
+                                </button>
+                                <button
+                                  onClick={() => handleDeletePlayer(p)}
+                                  className="text-xs text-red-500 hover:text-red-300 px-1.5 py-1 rounded bg-red-950/40"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
       )}
 
       {/* REGISTER TAB */}
