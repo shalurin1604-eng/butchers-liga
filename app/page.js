@@ -957,7 +957,7 @@ export default function ButchersLigaApp() {
                     {role === 'admin' && unsoldInPool.length === 1 && missingTeams.length === 1 && (
                       <div className="flex items-center justify-between bg-amber-500/10 border border-amber-500/40 p-3 rounded-xl">
                         <span className="text-xs text-amber-300 font-bold">
-                          Last player <b>{unsoldInPool[0].full_name}</b> -> <b>{missingTeams[0].name}</b> team-ilek assign cheyyaam:
+                         Last player <b>{unsoldInPool[0].full_name}</b> &rarr; <b>{missingTeams[0].name}</b> team-ilek assign cheyyaam:
                         </span>
                         <button
                           onClick={() => handleAssignPlayerDirect(unsoldInPool[0], missingTeams[0])}
