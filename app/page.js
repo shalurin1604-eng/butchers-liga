@@ -401,6 +401,19 @@ const handleClearAllMatches = async () => {
   // Auto Split Registered Players into Pools based on Squad Size
   const [poolCount, setPoolCount] = useState(2);
   const [sortMethod, setSortMethod] = useState('rank_asc');
+const handleToggleRegistration = async () => {
+    const newVal = !(settings.registration_open ?? true);
+    const { error } = await supabase
+      .from('tournament_settings')
+      .update({ registration_open: newVal })
+      .eq('id', settings.id);
+
+    if (!error) {
+      fetchAllData();
+      alert(newVal ? 'Registration OPEN aayi!' : 'Registration CLOSED aayi!');
+    }
+  };
+  
   const handleAutoSplitPools = async () => {
     const poolPlayers = players.filter(p => !p.is_captain);
     if (poolPlayers.length === 0) return alert('Split cheyyaan players aarum illa!');
@@ -1151,19 +1164,33 @@ const handleClearAllMatches = async () => {
               <h2 className="text-xl font-black mb-1 uppercase">Player Registration</h2>
               <p className="text-xs text-zinc-400">Enter your details & photo link to join the live auction.</p>
             </div>
-            {role === 'admin' && (
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(`${window.location.origin}/register`);
-                  alert('Registration link copied!');
-                }}
-                className="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-400 border border-amber-500/40 rounded-lg text-xs font-extrabold uppercase"
-              >
-                Copy Reg Link
-              </button>
-            )}
+           {role === 'admin' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(`${window.location.origin}/register`);
+                alert('Registration link copied!');
+              }}
+              className="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-400 border border-amber-500/40 rounded-lg text-xs font-extrabold uppercase"
+            >
+              Copy Reg Link
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleRegistration}
+              className={`text-[11px] font-black uppercase px-3 py-1.5 rounded-lg border transition ${
+                settings.registration_open === false
+                  ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-400 hover:bg-emerald-600/30'
+                  : 'bg-red-600/20 border-red-500/50 text-red-400 hover:bg-red-600/30'
+              }`}
+            >
+              {settings.registration_open === false ? 'Open Registration' : 'Close Registration'}
+    </button>
           </div>
+        )}
+      </div>
           <form onSubmit={handleRegisterPlayer} className="space-y-4">
               <input
                 required
