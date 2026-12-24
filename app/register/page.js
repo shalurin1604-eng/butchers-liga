@@ -28,7 +28,8 @@ export default function RegisterPage() {
         position: form.position,
         photo_url: form.photo_url.trim() || null,
         is_captain: false,
-        status: 'available',
+       status: 'registered',
+        base_price: 200,
         sold_price: 0,
       },
     ]);
