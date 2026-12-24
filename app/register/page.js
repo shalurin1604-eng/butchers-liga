@@ -6,17 +6,29 @@ import { supabase } from '../../lib/supabase';
 export default function RegisterPage() {
   const [form, setForm] = useState({
     full_name: '',
+    whatsapp_number: '',
+    highest_division: 'Div 1',
+    highest_ranking: '',
     pes_username: '',
-    position: 'MID',
     photo_url: '',
   });
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setForm((prev) => ({ ...prev, photo_url: reader.result }));
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.full_name.trim() || !form.pes_username.trim()) return;
+    if (!form.full_name.trim() || !form.whatsapp_number.trim()) return;
 
     setLoading(true);
     setErrorMsg('');
@@ -24,13 +36,16 @@ export default function RegisterPage() {
     const { error } = await supabase.from('players').insert([
       {
         full_name: form.full_name.trim(),
-        pes_username: form.pes_username.trim(),
-        position: form.position,
-        photo_url: form.photo_url.trim() || null,
+        whatsapp_number: form.whatsapp_number.trim(),
+        highest_division: form.highest_division,
+        highest_ranking: Number(form.highest_ranking) || 0,
+        pes_username: form.pes_username.trim() || '',
+        position: 'CF',
+        photo_url: form.photo_url || '',
         is_captain: false,
-       status: 'registered',
         base_price: 200,
         sold_price: 0,
+        status: 'registered',
       },
     ]);
 
@@ -40,22 +55,26 @@ export default function RegisterPage() {
       setErrorMsg(error.message);
     } else {
       setDone(true);
-      setForm({ full_name: '', pes_username: '', position: 'MID', photo_url: '' });
+      setForm({
+        full_name: '',
+        whatsapp_number: '',
+        highest_division: 'Div 1',
+        highest_ranking: '',
+        pes_username: '',
+        photo_url: '',
+      });
     }
   };
 
   return (
     <div className="min-h-screen bg-[#080405] text-white flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-[#12090c] border border-red-900/60 rounded-2xl p-6 shadow-2xl">
-        <div className="text-center mb-6">
-          <div className="inline-block px-3 py-1 rounded-full bg-red-600/20 border border-red-500/40 text-red-400 text-[10px] font-black uppercase tracking-widest mb-2">
-            Butchers Liga • Player Registration
-          </div>
-          <h1 className="text-2xl font-black uppercase tracking-tight">
-            Tournament Register
+      <div className="w-full max-w-lg bg-[#12090c] border border-red-900/50 rounded-2xl p-6 shadow-2xl">
+        <div className="mb-6">
+          <h1 className="text-xl font-black uppercase text-white mb-1">
+            PLAYER REGISTRATION
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Register your details to enter the live auction pool
+          <p className="text-xs text-zinc-400">
+            Enter your details & photo to join the live auction.
           </p>
         </div>
 
@@ -88,60 +107,63 @@ export default function RegisterPage() {
               </div>
             )}
 
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
-                Full Name *
-              </label>
-              <input
-                required
-                type="text"
-                placeholder="e.g. Rahul K"
-                value={form.full_name}
-                onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                className="w-full bg-[#0b0507] border border-red-950 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              />
-            </div>
+            <input
+              required
+              type="text"
+              placeholder="Full Name *"
+              value={form.full_name}
+              onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+              className="w-full bg-[#0b0507] border border-red-950 focus:border-red-500 rounded-xl px-4 py-2.5 text-sm outline-none"
+            />
 
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
-                eFootball / PES Username *
-              </label>
-              <input
-                required
-                type="text"
-                placeholder="e.g. rahul_pes"
-                value={form.pes_username}
-                onChange={(e) => setForm({ ...form, pes_username: e.target.value })}
-                className="w-full bg-[#0b0507] border border-red-950 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-sm outline-none"
-              />
-            </div>
+            <input
+              required
+              type="text"
+              placeholder="WhatsApp Number *"
+              value={form.whatsapp_number}
+              onChange={(e) => setForm({ ...form, whatsapp_number: e.target.value })}
+              className="w-full bg-[#0b0507] border border-red-950 focus:border-red-500 rounded-xl px-4 py-2.5 text-sm outline-none"
+            />
 
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
-                Preferred Position *
-              </label>
+            <div className="grid grid-cols-2 gap-3">
               <select
-                value={form.position}
-                onChange={(e) => setForm({ ...form, position: e.target.value })}
-                className="w-full bg-[#0b0507] border border-red-950 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                value={form.highest_division}
+                onChange={(e) => setForm({ ...form, highest_division: e.target.value })}
+                className="bg-[#0b0507] border border-red-950 focus:border-red-500 rounded-xl px-4 py-2.5 text-sm outline-none"
               >
-                <option value="FWD">FWD (Forward)</option>
-                <option value="MID">MID (Midfielder)</option>
-                <option value="DEF">DEF (Defender)</option>
-                <option value="GK">GK (Goalkeeper)</option>
+                <option value="Div 1">Division 1</option>
+                <option value="Div 2">Division 2</option>
+                <option value="Div 3">Division 3</option>
+                <option value="Div 4">Division 4</option>
+                <option value="Div 5+">Division 5+</option>
               </select>
+
+              <input
+                type="number"
+                placeholder="Highest Ranking (eg: 8000)"
+                value={form.highest_ranking}
+                onChange={(e) => setForm({ ...form, highest_ranking: e.target.value })}
+                className="bg-[#0b0507] border border-red-950 focus:border-red-500 rounded-xl px-4 py-2.5 text-sm outline-none"
+              />
             </div>
 
+            <input
+              type="text"
+              placeholder="eFootball / PES Username (Optional)"
+              value={form.pes_username}
+              onChange={(e) => setForm({ ...form, pes_username: e.target.value })}
+              className="w-full bg-[#0b0507] border border-red-950 focus:border-red-500 rounded-xl px-4 py-2.5 text-sm outline-none"
+            />
+
             <div>
-              <label className="block text-[11px] font-bold uppercase text-zinc-400 mb-1">
-                Photo URL (Optional)
+              <label className="block text-[11px] font-bold text-zinc-400 mb-1.5">
+                Player Photo (Optional)
               </label>
               <input
-                type="url"
-                placeholder="https://..."
-                value={form.photo_url}
-                onChange={(e) => setForm({ ...form, photo_url: e.target.value })}
-                className="w-full bg-[#0b0507] border border-red-950 focus:border-red-500 rounded-xl px-3.5 py-2.5 text-sm outline-none"
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoUpload}
+                className="w-full text-xs text-zinc-400 file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-red-600 file:text-white hover:file:bg-red-500 cursor-pointer"
               />
             </div>
 
@@ -150,7 +172,7 @@ export default function RegisterPage() {
               disabled={loading}
               className="w-full py-3 bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-black rounded-xl text-xs uppercase tracking-wider transition"
             >
-              {loading ? 'Submitting...' : 'Submit Registration'}
+              {loading ? 'Submitting...' : 'SUBMIT REGISTRATION'}
             </button>
           </form>
         )}
