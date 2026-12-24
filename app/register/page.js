@@ -74,7 +74,7 @@ export default function RegisterPage() {
             PLAYER REGISTRATION
           </h1>
           <p className="text-xs text-zinc-400">
-            Enter your details & photo to join the live auction.
+            Enter your details to join the live auction
           </p>
         </div>
 
@@ -155,18 +155,7 @@ export default function RegisterPage() {
               className="w-full bg-[#0b0507] border border-red-950 focus:border-red-500 rounded-xl px-4 py-2.5 text-sm outline-none"
             />
 
-            <div>
-              <label className="block text-[11px] font-bold text-zinc-400 mb-1.5">
-                Player Photo (Optional)
-              </label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoUpload}
-                className="w-full text-xs text-zinc-400 file:mr-3 file:py-1.5 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-red-600 file:text-white hover:file:bg-red-500 cursor-pointer"
-              />
-            </div>
-
+            
             <button
               type="submit"
               disabled={loading}
