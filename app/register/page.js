@@ -69,7 +69,15 @@ export default function RegisterPage() {
   return (
     <div className="min-h-screen bg-[#080405] text-white flex items-center justify-center p-4">
       <div className="w-full max-w-lg bg-[#12090c] border border-red-900/50 rounded-2xl p-6 shadow-2xl">
-        <div className="mb-6">
+       <div className="text-center mb-6">
+          <img
+            src="/logo.png"
+            alt="Butchers Liga"
+            className="w-20 h-20 mx-auto mb-3 rounded-2xl object-cover shadow-lg border border-red-900/50"
+          />
+          <div className="text-xs font-black tracking-widest uppercase text-red-500 mb-1">
+            BUTCHERS LIGA
+          </div>
           <h1 className="text-xl font-black uppercase text-white mb-1">
             PLAYER REGISTRATION
           </h1>
