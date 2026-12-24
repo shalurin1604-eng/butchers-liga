@@ -523,6 +523,11 @@ const handleToggleRegistration = async () => {
       alert(`Squad Full! Maximum ${settings.max_squad_size} players allowed.`);
       return;
     }
+    const currentPoolPlayer = players.find(p => p.id === auction.current_player_id);
+    if (currentPoolPlayer && players.some(p => !p.is_captain && p.team_id === teamId && p.status === 'sold' && p.pool === currentPoolPlayer.pool)) {
+      alert(`Ee team ${currentPoolPlayer.pool}-il ninnu oru player-ne kazhinju! Oru pool-il oru player maathrame pattoo.`);
+      return;
+    }
     const increment = auction.current_bid < 1000 ? 100 : 200;
     const nextBid = auction.highest_bidder_team_id ? auction.current_bid + increment : auction.current_bid;
     const slotsLeft = settings.max_squad_size - teamPlayersCount - 1;
@@ -994,17 +999,24 @@ const handleToggleRegistration = async () => {
                   </div>
                 </div>
 
-                {role === 'captain' && myTeamId && (
-                  <button
-                    onClick={() => placeBid(myTeamId)}
-                    disabled={auction.highest_bidder_team_id === myTeamId}
-                    className="w-full max-w-md py-4 rounded-xl font-black text-lg bg-red-600 hover:bg-red-500 disabled:bg-zinc-900 disabled:text-zinc-500 text-white shadow-lg shadow-red-600/25"
-                  >
-                    {auction.highest_bidder_team_id === myTeamId
-                      ? 'YOU HOLD HIGHEST BID'
-                      : `BID ${auction.highest_bidder_team_id ? auction.current_bid + (auction.current_bid < 1000 ? 100 : 200) : auction.current_bid} COINS`}
-                  </button>
-                )}
+              {role === 'captain' && myTeamId && (() => {
+                    const alreadyBoughtInPool = currentAuctionPlayer && players.some(
+                      p => !p.is_captain && p.team_id === myTeamId && p.status === 'sold' && p.pool === currentAuctionPlayer.pool
+                    );
+                    return (
+                      <button
+                        onClick={() => placeBid(myTeamId)}
+                        disabled={auction.highest_bidder_team_id === myTeamId || alreadyBoughtInPool}
+                        className="w-full max-w-md py-4 rounded-xl font-black text-lg bg-red-600 hover:bg-red-500 disabled:bg-zinc-900 disabled:text-zinc-500 text-white shadow-lg shadow-red-600/25"
+                      >
+                        {alreadyBoughtInPool
+                          ? `ALREADY BOUGHT FROM ${currentAuctionPlayer.pool}`
+                          : auction.highest_bidder_team_id === myTeamId
+                          ? 'YOU HOLD HIGHEST BID'
+                          : `BID ${auction.highest_bidder_team_id ? auction.current_bid + (auction.current_bid < 1000 ? 100 : 200) : auction.current_bid} COINS`}
+                      </button>
+                    );
+                  })()}
 
                 {role === 'admin' && (
                   <div className="mt-6 pt-6 border-t border-red-950">
