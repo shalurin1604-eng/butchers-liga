@@ -1,9 +1,26 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 
 export default function RegisterPage() {
+  const [regOpen, setRegOpen] = useState(true);
+  const [checkingStatus, setCheckingStatus] = useState(true);
+
+  useEffect(() => {
+    const checkStatus = async () => {
+      const { data } = await supabase
+        .from('tournament_settings')
+        .select('registration_open')
+        .limit(1)
+        .single();
+      if (data && data.registration_open === false) {
+        setRegOpen(false);
+      }
+      setCheckingStatus(false);
+    };
+    checkStatus();
+  }, []);
   const [form, setForm] = useState({
     full_name: '',
     whatsapp_number: '',
@@ -65,6 +82,37 @@ export default function RegisterPage() {
       });
     }
   };
+
+  if (checkingStatus) {
+    return (
+      <div className="min-h-screen bg-[#080405] text-zinc-400 flex items-center justify-center text-xs font-bold">
+        Loading...
+      </div>
+    );
+  }
+
+  if (!regOpen) {
+    return (
+      <div className="min-h-screen bg-[#080405] text-white flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-[#12090c] border border-red-900/50 rounded-2xl p-8 text-center shadow-2xl">
+          <img
+            src="/logo.png"
+            alt="Butchers Liga"
+            className="w-20 h-20 mx-auto mb-4 rounded-2xl object-cover shadow-lg border border-red-900/50"
+          />
+          <div className="text-xs font-black tracking-widest uppercase text-red-500 mb-2">
+            BUTCHERS LIGA
+          </div>
+          <h1 className="text-xl font-black uppercase text-white mb-2">
+            REGISTRATION CLOSED
+          </h1>
+          <p className="text-xs text-zinc-400">
+            Player registration for this season is now closed. Stay tuned for the live auction!
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#080405] text-white flex items-center justify-center p-4">
