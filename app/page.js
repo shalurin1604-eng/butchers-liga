@@ -40,6 +40,13 @@ export default function ButchersLigaApp() {
   const [pinInput, setPinInput] = useState('');
   const [selectedLoginType, setSelectedLoginType] = useState('admin');
   const [selectedCaptainTeam, setSelectedCaptainTeam] = useState('');
+  // Refresh cheythaalum logout aakaathirikkaan
+  useEffect(() => {
+    const savedRole = localStorage.getItem('butchers_role');
+    const savedTeamId = localStorage.getItem('butchers_team_id');
+    if (savedRole) setRole(savedRole);
+    if (savedTeamId) setMyTeamId(savedTeamId);
+  }, []);
 
   // Forms
  const [regForm, setRegForm] = useState({
@@ -195,6 +202,7 @@ export default function ButchersLigaApp() {
     if (selectedLoginType === 'admin') {
       if (pinInput === settings.admin_pin) {
         setRole('admin');
+        localStorage.setItem('butchers_role', 'admin');
         setPinInput('');
         setActiveTab('admin');
       } else alert('Wrong Admin PIN!');
@@ -202,6 +210,8 @@ export default function ButchersLigaApp() {
       const team = teams.find(t => t.id === selectedCaptainTeam);
       if (team && pinInput === team.captain_pin) {
         setRole('captain');
+       localStorage.setItem('butchers_role', 'captain');
+localStorage.setItem('butchers_team_id', team.id);
         setMyTeamId(team.id);
         setPinInput('');
         setActiveTab('auction');
@@ -766,7 +776,10 @@ const handleToggleRegistration = async () => {
             <ExternalLink className="w-3.5 h-3.5" /> Live Link
           </button>
           {role !== 'public' ? (
-            <button onClick={() => { setRole('public'); setMyTeamId(''); setActiveTab('home'); }} className="bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 text-xs font-bold px-3.5 py-2 rounded-xl">
+            <button onClick={() => { setRole('public');
+                                     localStorage.removeItem('butchers_role');
+  localStorage.removeItem('butchers_team_id');
+                                     setMyTeamId(''); setActiveTab('home'); }} className="bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 text-xs font-bold px-3.5 py-2 rounded-xl">
               Logout ({role})
             </button>
           ) : (
