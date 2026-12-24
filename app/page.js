@@ -256,6 +256,54 @@ const handleSaveMatchResult = async (e) => {
     if (!confirm('Delete this match?')) return;
     await supabase.from('matches').delete().eq('id', matchId);
   };
+
+const handleGenerateDoubleLegFixtures = async () => {
+    if (teams.length < 2) {
+      alert('At least 2 teams are needed to generate fixtures.');
+      return;
+    }
+    if (!confirm(`Generate Double Leg (Home & Away) fixtures for ${teams.length} teams?`)) return;
+
+    const newMatches = [];
+    let matchNo = matches.length + 1;
+
+    // Leg 1 (Home vs Away)
+    for (let i = 0; i < teams.length; i++) {
+      for (let j = i + 1; j < teams.length; j++) {
+        newMatches.push({
+          match_number: matchNo++,
+          round_name: 'Leg 1',
+          home_team_id: teams[i].id,
+          away_team_id: teams[j].id,
+          status: 'lineup_open',
+          home_boards_won: 0,
+          away_boards_won: 0
+        });
+      }
+    }
+
+    // Leg 2 (Away vs Home)
+    for (let i = 0; i < teams.length; i++) {
+      for (let j = i + 1; j < teams.length; j++) {
+        newMatches.push({
+          match_number: matchNo++,
+          round_name: 'Leg 2',
+          home_team_id: teams[j].id,
+          away_team_id: teams[i].id,
+          status: 'lineup_open',
+          home_boards_won: 0,
+          away_boards_won: 0
+        });
+      }
+    }
+
+    const { error } = await supabase.from('matches').insert(newMatches);
+    if (error) {
+      alert('Error generating fixtures: ' + error.message);
+    } else {
+      alert(`${newMatches.length} Double Leg fixtures generated!`);
+    }
+  };
   
   // Add Team
   const handleAddTeam = async (e) => {
@@ -1559,7 +1607,16 @@ const handleSaveMatchResult = async (e) => {
           </div>
 
           <div className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5 md:col-span-2">
-            <h3 className="text-base font-black uppercase mb-4">📅 Schedule New Match ({settings.match_format}v{settings.match_format})</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h3 className="text-base font-black uppercase">📅 Schedule New Match ({settings.match_format}v{settings.match_format})</h3>
+          <button
+            type="button"
+            onClick={handleGenerateDoubleLegFixtures}
+            className="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-400 border border-amber-500/40 rounded-xl text-xs font-extrabold uppercase"
+          >
+            Auto-Generate Double Leg
+          </button>
+        </div>
             <form onSubmit={handleCreateMatch} className="grid grid-cols-1 md:grid-cols-5 gap-3 text-sm">
               <input type="number" placeholder="Match #" value={matchForm.match_number} onChange={e => setMatchForm({ ...matchForm, match_number: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
               <input type="text" placeholder="Round" value={matchForm.round_name} onChange={e => setMatchForm({ ...matchForm, round_name: e.target.value })} className="bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
