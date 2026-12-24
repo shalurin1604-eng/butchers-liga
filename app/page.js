@@ -57,6 +57,13 @@ export default function ButchersLigaApp() {
   const [waType, setWaType] = useState('standings');
   const [copiedWa, setCopiedWa] = useState(false);
   const [editingPlayer, setEditingPlayer] = useState(null);
+  const [scoringMatch, setScoringMatch] = useState(null);
+  const [matchScoreForm, setMatchScoreForm] = useState({
+    home_boards_won: 0,
+    away_boards_won: 0,
+    mvp_player_id: '',
+    goal_events: []
+  });
   const [selectedPool, setSelectedPool] = useState('Pool A');
   const [customPools, setCustomPools] = useState([]);
   const [onlineTeams, setOnlineTeams] = useState([]);
@@ -227,6 +234,27 @@ const handleSaveEditPlayer = async (e) => {
       })
       .eq('id', editingPlayer.id);
     setEditingPlayer(null);
+  };
+
+const handleSaveMatchResult = async (e) => {
+    e.preventDefault();
+    if (!scoringMatch) return;
+    await supabase
+      .from('matches')
+      .update({
+        home_boards_won: Number(matchScoreForm.home_boards_won) || 0,
+        away_boards_won: Number(matchScoreForm.away_boards_won) || 0,
+        status: 'completed',
+        mvp_player_id: matchScoreForm.mvp_player_id || null,
+        goal_events: matchScoreForm.goal_events.filter(g => g.player_id && Number(g.goals) > 0)
+      })
+      .eq('id', scoringMatch.id);
+    setScoringMatch(null);
+  };
+
+  const handleDeleteMatch = async (matchId) => {
+    if (!confirm('Delete this match?')) return;
+    await supabase.from('matches').delete().eq('id', matchId);
   };
   
   // Add Team
@@ -1246,13 +1274,37 @@ const handleSaveEditPlayer = async (e) => {
               <div key={match.id} className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5">
                 <div className="flex justify-between items-center mb-4 pb-3 border-b border-red-950">
                   <span className="text-xs font-extrabold uppercase text-red-500">Match #{match.match_number} • {match.round_name}</span>
-                  {role === 'admin' && (
-                    <select value={match.status} onChange={async e => await supabase.from('matches').update({ status: e.target.value }).eq('id', match.id)} className="bg-[#0b0507] border border-red-900/60 text-xs rounded-lg px-2 py-1">
+                {role === 'admin' && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScoringMatch(match);
+                        setMatchScoreForm({
+                          home_boards_won: match.home_boards_won ?? 0,
+                          away_boards_won: match.away_boards_won ?? 0,
+                          mvp_player_id: match.mvp_player_id || '',
+                          goal_events: Array.isArray(match.goal_events) ? match.goal_events : []
+                        });
+                      }}
+                      className="text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-400 border border-amber-500/40 hover:bg-amber-600/30"
+                    >
+                      Score / MVP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMatch(match.id)}
+                      className="text-xs font-bold px-2.5 py-1 rounded-lg bg-red-950/60 text-red-400 border border-red-800/40 hover:bg-red-900/50"
+                    >
+                      Delete
+                    </button>
+                    <select value={match.status} onChange={async e => await supabase.from('matches').update({ status: e.target.value }).eq('id', match.id)} className="bg-[#0b0507] border border-red-900/60 text-xs rounded-lg px-2 py-1 text-white">
                       <option value="lineup_open">Lineup Open</option>
                       <option value="live">Live</option>
                       <option value="completed">Completed</option>
                     </select>
-                  )}
+                  </div>
+                )}
                 </div>
                 <div className="grid grid-cols-3 items-center text-center mb-6">
                   <h3 className="text-lg font-black">{homeTeam?.name || 'Home'}</h3>
@@ -1501,7 +1553,8 @@ const handleSaveEditPlayer = async (e) => {
                 <input required type="text" placeholder="Captain PIN" value={teamForm.captain_pin} onChange={e => setTeamForm({ ...teamForm, captain_pin: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
                 <input required type="number" placeholder="Purse" value={teamForm.total_purse} onChange={e => setTeamForm({ ...teamForm, total_purse: e.target.value })} className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2" />
               </div>
-              <button type="submit" className="w-full py-2.5 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-xs uppercase">Create Team</button>
+              <button type="submit" className="w-full py-2.5 bg-red-600 hover:bg-red-500 
+                      text-white font-extrabold rounded-xl text-xs uppercase">Create Team</button>
             </form>
           </div>
 
@@ -1591,7 +1644,126 @@ const handleSaveEditPlayer = async (e) => {
           </form>
         </div>
       )}
-        
+      {scoringMatch && (() => {
+        const matchPlayers = players.filter(p => p.team_id === scoringMatch.home_team_id || p.team_id === scoringMatch.away_team_id);
+        return (
+          <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+            <form onSubmit={handleSaveMatchResult} className="w-full max-w-lg bg-[#12090c] border border-red-900 rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+              <h3 className="text-sm font-black text-amber-400 uppercase">
+                Match #{scoringMatch.match_number} — Score, Goals & MVP
+              </h3>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">Home Score / Boards Won</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={matchScoreForm.home_boards_won}
+                    onChange={e => setMatchScoreForm({ ...matchScoreForm, home_boards_won: e.target.value })}
+                    className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-zinc-400 mb-1">Away Score / Boards Won</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={matchScoreForm.away_boards_won}
+                    onChange={e => setMatchScoreForm({ ...matchScoreForm, away_boards_won: e.target.value })}
+                    className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-zinc-400 mb-1">Match MVP</label>
+                <select
+                  value={matchScoreForm.mvp_player_id}
+                  onChange={e => setMatchScoreForm({ ...matchScoreForm, mvp_player_id: e.target.value })}
+                  className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-sm text-white"
+                >
+                  <option value="">-- Select MVP --</option>
+                  {matchPlayers.map(p => (
+                    <option key={p.id} value={p.id}>{p.full_name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] text-zinc-400 uppercase font-bold">Individual Player Goals</label>
+                  <button
+                    type="button"
+                    onClick={() => setMatchScoreForm({
+                      ...matchScoreForm,
+                      goal_events: [...matchScoreForm.goal_events, { player_id: '', goals: 1 }]
+                    })}
+                    className="text-xs px-2.5 py-1 rounded-lg bg-red-600/20 text-red-400 border border-red-500/40"
+                  >
+                    + Add Scorer
+                  </button>
+                </div>
+                {matchScoreForm.goal_events.map((g, idx) => (
+                  <div key={idx} className="flex gap-2 items-center">
+                    <select
+                      value={g.player_id}
+                      onChange={e => {
+                        const updated = [...matchScoreForm.goal_events];
+                        updated[idx] = { ...updated[idx], player_id: e.target.value };
+                        setMatchScoreForm({ ...matchScoreForm, goal_events: updated });
+                      }}
+                      className="flex-1 bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-xs text-white"
+                    >
+                      <option value="">-- Player --</option>
+                      {matchPlayers.map(p => (
+                        <option key={p.id} value={p.id}>{p.full_name}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min="1"
+                      value={g.goals}
+                      onChange={e => {
+                        const updated = [...matchScoreForm.goal_events];
+                        updated[idx] = { ...updated[idx], goals: Number(e.target.value) };
+                        setMatchScoreForm({ ...matchScoreForm, goal_events: updated });
+                      }}
+                      className="w-16 bg-[#0b0507] border border-red-950 rounded-xl px-2 py-2 text-xs text-white text-center"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = matchScoreForm.goal_events.filter((_, i) => i !== idx);
+                        setMatchScoreForm({ ...matchScoreForm, goal_events: updated });
+                      }}
+                      className="text-xs text-red-500 px-2 py-1"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setScoringMatch(null)}
+                  className="px-4 py-2 text-xs font-bold rounded-xl bg-zinc-800 text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-extrabold rounded-xl bg-red-600 hover:bg-red-500 text-white"
+                >
+                  Save Result
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}  
     </div>
   );
 }
