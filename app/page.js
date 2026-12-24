@@ -1124,8 +1124,24 @@ const handleClearAllMatches = async () => {
       {/* REGISTER TAB */}
       {activeTab === 'register' && (
         <div className="max-w-lg mx-auto bg-[#12090c] border border-red-900/50 rounded-2xl p-6">
-          <h2 className="text-xl font-black mb-1 uppercase">Player Registration</h2>
-          <p className="text-xs text-zinc-400 mb-6">Enter your details & photo link to join the live auction.</p>
+         <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
+            <div>
+              <h2 className="text-xl font-black mb-1 uppercase">Player Registration</h2>
+              <p className="text-xs text-zinc-400">Enter your details & photo link to join the live auction.</p>
+            </div>
+            {role === 'admin' && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(`${window.location.origin}/register`);
+                  alert('Registration link copied!');
+                }}
+                className="px-3 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-400 border border-amber-500/40 rounded-lg text-xs font-extrabold uppercase"
+              >
+                Copy Reg Link
+              </button>
+            )}
+          </div>
           <form onSubmit={handleRegisterPlayer} className="space-y-4">
               <input
                 required
