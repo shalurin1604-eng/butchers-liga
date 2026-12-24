@@ -466,6 +466,44 @@ const handleToggleRegistration = async () => {
     alert(`${sorted.length} Players ${poolNames.length} Pools-il krithyamaayi split aayi!`);
   };
 
+const handleResetAuction = async () => {
+    const ok = window.confirm(
+      'FULL AUCTION RESET? Ella sold/unsold players-um veendum registered aakum, teams purse 10000 aakum, bid history clear aakum. Continue cheyyano?'
+    );
+    if (!ok) return;
+
+    // 1. Players reset (captains ozhiyake)
+    await supabase
+      .from('players')
+      .update({ status: 'registered', team_id: null, sold_price: 0 })
+      .eq('is_captain', false);
+
+    // 2. Teams purse reset
+    await supabase
+      .from('teams')
+      .update({ remaining_purse: 10000 })
+      .neq('id', '00000000-0000-0000-0000-000000000000');
+
+    // 3. Bid history clear
+    await supabase
+      .from('bid_history')
+      .delete()
+      .neq('id', '00000000-0000-0000-0000-000000000000');
+
+    // 4. Current auction state clear
+    await supabase
+      .from('auction_state')
+      .update({
+        current_player_id: null,
+        current_bid: 0,
+        highest_bidder_team_id: null,
+      })
+      .eq('id', 1);
+
+    await fetchAllData();
+    alert('Auction full reset aayi! Ini fresh aayi re-auction thudangaam.');
+  };
+  
   // Manual Add Pool
   const handleAddPool = () => {
     const name = prompt('Puthiya Pool Name (eg: Pool H):');
@@ -1094,6 +1132,14 @@ const handleToggleRegistration = async () => {
                     <button onClick={handleAutoSplitPools} className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white">
                       Auto Split Pools
                     </button>
+                    <button
+              type="button"
+              onClick={handleResetAuction}
+              className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/50 transition"
+            >
+              Reset Auction
+            </button>
+                  
                     <button onClick={handleAddPool} className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white">
                       + New Pool
                     </button>
