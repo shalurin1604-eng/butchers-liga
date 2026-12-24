@@ -796,13 +796,14 @@ const handleClearAllMatches = async () => {
             </div>
           )}
 
-          {['fixtures', 'standings', 'knockouts'].includes(activeTab) && (
-            <div className="flex justify-center gap-2">
-              {[
-                { id: 'fixtures', label: 'Fixtures' },
-                { id: 'standings', label: 'Table' },
-                { id: 'knockouts', label: 'Knockouts' },
-              ].map(sub => (
+         {['fixtures', 'standings', 'knockouts', 'stats'].includes(activeTab) && (
+        <div className="flex justify-center gap-2">
+          {[
+            { id: 'fixtures', label: 'Fixtures' },
+            { id: 'standings', label: 'Table' },
+            { id: 'knockouts', label: 'Knockouts' },
+            { id: 'stats', label: 'Scorers & MVP' },
+          ].map(sub => (
                 <button
                   key={sub.id}
                   onClick={() => setActiveTab(sub.id)}
@@ -817,12 +818,12 @@ const handleClearAllMatches = async () => {
               ))}
             </div>
           )}
-
-          {['squads', 'stats', 'wapreview'].includes(activeTab) && (
+{['squads', 'wapreview'].includes(activeTab) && (
+          
             <div className="flex justify-center gap-2">
               {[
                 { id: 'squads', label: 'Squads' },
-                { id: 'stats', label: 'Scorers & MVP' },
+               
                 { id: 'wapreview', label: 'WA Preview' },
               ].map(sub => (
                 <button
@@ -1275,6 +1276,15 @@ const handleClearAllMatches = async () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {teams.map(team => {
             const squad = players.filter(p => p.team_id === team.id);
+
+            const teamMatches = matches.filter(
+              m => m.status === 'completed' && (m.home_team_id === team.id || m.away_team_id === team.id)
+            );
+            const teamGP = teamMatches.length;
+            const teamGA = teamMatches.reduce((sum, m) => {
+              return sum + (m.home_team_id === team.id ? Number(m.away_boards_won || 0) : Number(m.home_boards_won || 0));
+            }, 0);
+            
             return (
               <div key={team.id} className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5">
                 <div className="flex justify-between items-center mb-4 pb-3 border-b border-red-950">
@@ -1307,7 +1317,25 @@ const handleClearAllMatches = async () => {
                     <div key={p.id} className="flex justify-between items-center text-sm bg-[#0b0507] px-3 py-2 rounded-lg border border-red-950">
                       <div className="flex items-center gap-2">
                         {p.photo_url && <img src={p.photo_url} alt={p.full_name} className="w-6 h-6 rounded-full object-cover" />}
-                        <span>{p.full_name} {p.is_captain && '👑'}</span>
+                        <div>
+                            <div>{p.full_name} {p.is_captain && '👑'}</div>
+                            {(() => {
+                              const pGoals = matches.reduce((sum, m) => {
+                                const evs = Array.isArray(m.goal_events) ? m.goal_events : [];
+                                const found = evs.find(g => g.player_id === p.id);
+                                return sum + (found ? Number(found.goals || 0) : 0);
+                              }, 0);
+                              const pMVPs = matches.filter(m => m.mvp_player_id === p.id).length;
+                              return (
+                                <div className="flex items-center gap-2 text-[10px] font-bold text-zinc-400 mt-0.5">
+                                  <span>GP: <b className="text-white">{teamGP}</b></span>
+                                  <span>G: <b className="text-emerald-400">{pGoals}</b></span>
+                                  <span>GA: <b className="text-red-400">{teamGA}</b></span>
+                                  <span>MVP: <b className="text-amber-400">{pMVPs}</b></span>
+                                </div>
+                              );
+                            })()}
+                          </div>
                       </div>
                      <div className="flex items-center gap-1.5">
                         <span className="text-xs text-amber-400 font-mono">{p.is_captain ? 'CAPT' : p.sold_price}</span>
