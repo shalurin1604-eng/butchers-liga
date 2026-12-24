@@ -1016,22 +1016,7 @@ const handleToggleRegistration = async () => {
               </div>
             )}
 
-            {role === 'admin' && (
-              <div className="mt-6">
-                <h3 className="text-sm font-bold text-zinc-300 mb-3">Call Next Player:</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
-                  {players.filter(p => p.status === 'registered' || p.status === 'unsold').map(p => (
-                    <div key={p.id} className="flex justify-between items-center bg-[#0b0507] border border-red-950 p-3 rounded-xl">
-                      <div>
-                        <p className="text-sm font-bold">{p.full_name} <span className="text-xs text-red-400">({p.position})</span></p>
-                        <p className="text-xs text-zinc-500">{p.pes_username}</p>
-                      </div>
-                      <button onClick={() => callPlayerToAuction(p)} className="px-3 py-1.5 bg-red-600/20 text-red-400 hover:bg-red-600 hover:text-white rounded-lg text-xs font-bold">Call</button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+           
           </div>
 
           <div className="bg-[#12090c] border border-red-900/50 rounded-2xl p-5">
