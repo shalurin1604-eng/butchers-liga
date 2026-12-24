@@ -304,6 +304,27 @@ const handleGenerateDoubleLegFixtures = async () => {
       alert(`${newMatches.length} Double Leg fixtures generated!`);
     }
   };
+
+const handleClearAllMatches = async () => {
+    if (!confirm('Clear ALL fixtures? This cannot be undone.')) return;
+    await supabase.from('matches').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+  };
+
+  const handleResetKOs = async () => {
+    if (!confirm('Reset Semi-Finals and Grand Final matches?')) return;
+    await supabase.from('matches').delete().in('round_name', ['Semi-Final 1', 'Semi-Final 2', 'Grand Final', 'Semi-Finals']);
+  };
+
+  const handleCopyWAFixtures = () => {
+    const lines = matches.map(m => {
+      const h = teams.find(t => t.id === m.home_team_id)?.name || 'Home';
+      const a = teams.find(t => t.id === m.away_team_id)?.name || 'Away';
+      const score = m.status === 'completed' ? `${m.home_boards_won} - ${m.away_boards_won}` : 'vs';
+      return `Match #${m.match_number} (${m.round_name}): ${h} ${score} ${a}`;
+    });
+    navigator.clipboard.writeText(`*BUTCHERS LIGA FIXTURES*\n\n` + lines.join('\n'));
+    alert('Fixtures copied for WhatsApp!');
+  };
   
   // Add Team
   const handleAddTeam = async (e) => {
@@ -1312,6 +1333,58 @@ const handleGenerateDoubleLegFixtures = async () => {
       {/* FIXTURES TAB */}
       {activeTab === 'fixtures' && (
         <div className="space-y-6">
+
+        {role === 'admin' && (
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-[#12090c] border border-red-900/60 rounded-2xl p-4">
+              <div>
+                <h3 className="text-sm font-black uppercase text-white">FIXTURES & KNOCKOUTS ENGINE</h3>
+                <p className="text-[11px] text-zinc-400">Double round-robin group stage • Semi-Finals • Grand Final • Manual scores/MVP</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('admin')}
+                  className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-amber-400 border border-amber-500/40 rounded-lg text-xs font-bold"
+                >
+                  + Manual Match
+                </button>
+                <button
+                  type="button"
+                  onClick={handleGenerateDoubleLegFixtures}
+                  className="px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-bold"
+                >
+                  Auto Double-Leg
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetKOs}
+                  className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 rounded-lg text-xs font-bold"
+                >
+                  Reset KOs
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearAllMatches}
+                  className="px-3 py-1.5 bg-red-950/80 hover:bg-red-900 text-red-400 border border-red-800/50 rounded-lg text-xs font-bold"
+                >
+                  Clear All
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#12090c] border border-red-900/40 rounded-xl px-3 py-2">
+            <span className="text-xs font-extrabold uppercase text-zinc-300">
+              Total Fixtures: {matches.length}
+            </span>
+            <button
+              type="button"
+              onClick={handleCopyWAFixtures}
+              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold"
+            >
+              Copy WA Fixtures
+            </button>
+          </div>
           {matches.map(match => {
             const homeTeam = teams.find(t => t.id === match.home_team_id);
             const awayTeam = teams.find(t => t.id === match.away_team_id);
