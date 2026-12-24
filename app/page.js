@@ -1187,20 +1187,7 @@ const handleClearAllMatches = async () => {
                 onChange={e => setRegForm({ ...regForm, pes_username: e.target.value })}
                 className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-4 py-2.5 text-sm"
               />
-              <div>
-                <label className="block text-xs text-zinc-400 mb-1">Player Photo (Optional)</label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={e => handleImageUpload(e, (base64) => setRegForm({ ...regForm, photo_url: base64 }))}
-                    className="w-full bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-xs text-zinc-400 file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-red-600 file:text-white file:font-bold file:cursor-pointer"
-                  />
-                  {regForm.photo_url && (
-                    <img src={regForm.photo_url} alt="preview" className="w-10 h-10 rounded-full object-cover border border-red-500 shrink-0" />
-                  )}
-                </div>
-              </div>
+              
               <button type="submit" className="w-full py-3 bg-red-600 hover:bg-red-500 text-white font-extrabold rounded-xl text-sm uppercase">
                 Submit Registration
               </button>
