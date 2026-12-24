@@ -399,26 +399,48 @@ const handleClearAllMatches = async () => {
   ])).sort();
 
   // Auto Split Registered Players into Pools based on Squad Size
+  const [poolCount, setPoolCount] = useState(2);
+  const [sortMethod, setSortMethod] = useState('rank_asc');
   const handleAutoSplitPools = async () => {
-    const numTeams = teams.length;
-    const slotsPerTeam = Math.max(1, (settings.max_squad_size || 8) - 1);
-    if (numTeams === 0) return alert('Aadyam teams create cheyyuka!');
-
-    if (!confirm(`${slotsPerTeam} Pools (Pool A muthal) aayi players-ne automatic aayi split cheyyano?`)) return;
-
     const poolPlayers = players.filter(p => !p.is_captain);
-    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-    const poolNames = Array.from({ length: slotsPerTeam }, (_, i) => `Pool ${letters[i] || i + 1}`);
+    if (poolPlayers.length === 0) return alert('Split cheyyaan players aarum illa!');
 
-    for (let i = 0; i < poolPlayers.length; i++) {
-      const assignedPool = poolNames[i % slotsPerTeam];
-      await supabase.from('players').update({ pool: assignedPool }).eq('id', poolPlayers[i].id);
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+    const poolNames = Array.from({ length: Number(poolCount) }, (_, i) => `Pool ${letters[i] || i + 1}`);
+
+    const divOrder = { 'Div 1': 1, 'Div 2': 2, 'Div 3': 3, 'Div 4': 4, 'Div 5+': 5 };
+
+    // Sort: cheriya rank number = best rank (rank 0 / empty ullavare last-il idum)
+    const sorted = [...poolPlayers].sort((a, b) => {
+      const rankA = Number(a.highest_ranking) > 0 ? Number(a.highest_ranking) : 9999999;
+      const rankB = Number(b.highest_ranking) > 0 ? Number(b.highest_ranking) : 9999999;
+      if (sortMethod === 'div_rank') {
+        const dDiff = (divOrder[a.highest_division] || 9) - (divOrder[b.highest_division] || 9);
+        return dDiff !== 0 ? dDiff : rankA - rankB;
+      }
+      return rankA - rankB;
+    });
+
+    if (!confirm(`${poolNames.length} Pools (${poolNames[0]} - ${poolNames[poolNames.length - 1]}) aayi ${sorted.length} players-ne split cheyyano?`)) return;
+
+    const perPool = Math.ceil(sorted.length / poolNames.length);
+
+    for (let i = 0; i < sorted.length; i++) {
+      let assignedPool = 'Pool A';
+      if (sortMethod === 'snake') {
+        const row = Math.floor(i / poolNames.length);
+        const col = i % poolNames.length;
+        assignedPool = row % 2 === 0 ? poolNames[col] : poolNames[poolNames.length - 1 - col];
+      } else {
+        assignedPool = poolNames[Math.min(Math.floor(i / perPool), poolNames.length - 1)];
+      }
+      await supabase.from('players').update({ pool: assignedPool }).eq('id', sorted[i].id);
     }
 
     setCustomPools(poolNames);
     setSelectedPool(poolNames[0]);
     fetchAllData();
-    alert(`Players ${slotsPerTeam} Pools-il split aayi!`);
+    alert(`${sorted.length} Players ${poolNames.length} Pools-il krithyamaayi split aayi!`);
   };
 
   // Manual Add Pool
@@ -1210,13 +1232,36 @@ const handleClearAllMatches = async () => {
                       Edit, delete, or split registered players into pools.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleAutoSplitPools}
-                    className="text-xs font-extrabold px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white"
-                  >
-                    Auto-Sort & Split into Pools
-                  </button>
+                 <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={poolCount}
+                onChange={(e) => setPoolCount(Number(e.target.value))}
+                className="bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none"
+              >
+                <option value={2}>2 Pools (A - B)</option>
+                <option value={3}>3 Pools (A - C)</option>
+                <option value={4}>4 Pools (A - D)</option>
+                <option value={5}>5 Pools (A - E)</option>
+              </select>
+
+              <select
+                value={sortMethod}
+                onChange={(e) => setSortMethod(e.target.value)}
+                className="bg-[#0b0507] border border-red-950 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none"
+              >
+                <option value="rank_asc">Best Rank First</option>
+                <option value="div_rank">Division + Rank</option>
+                <option value="snake">Balanced (Snake)</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={handleAutoSplitPools}
+                className="text-xs font-extrabold px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white"
+              >
+                Auto-Sort & Split into Pools
+              </button>
+            </div>
                 </div>
 
                 <div className="overflow-x-auto">
