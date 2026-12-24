@@ -494,6 +494,7 @@ const handleResetAuction = async () => {
     await supabase
       .from('auction_state')
       .update({
+        is_active: false,
         current_player_id: null,
         current_bid: 0,
         highest_bidder_team_id: null,
@@ -1008,7 +1009,7 @@ const handleResetAuction = async () => {
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-extrabold bg-red-600/20 text-red-400 border border-red-500/40">
                 <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" /> LIVE AUCTION ROOM
               </span>
-              {auction.is_active && (
+             {auction.is_active && currentAuctionPlayer && (
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl font-black text-sm border ${timeLeft <= 5 ? 'bg-red-600 text-white border-red-400 animate-pulse' : 'bg-[#0b0507] text-amber-400 border-amber-500/40'}`}>
                   <Timer className="w-4 h-4" /> {timeLeft}s
                 </span>
